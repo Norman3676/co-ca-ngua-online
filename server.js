@@ -36,6 +36,7 @@ const PICK_MS = 45_000;       // thời gian chọn lõi
 const AWAY_MS = 6_000;        // người chơi rớt mạng: máy đi hộ sau từng này
 const LOBBY_KEEP_MS = 180_000; // giữ ghế ở phòng chờ khi khách tạm thoát ra
 const ROOM_KEEP_MS = 30 * 60_000; // giữ phòng khi không còn ai
+const ASK_MS = Number(process.env.ASK_MS ?? 15_000); // chờ mọi người trả lời có vào đàm thoại không, rồi mới vào ván
 const MAX_ROOMS = 500;
 const SEAT_ORDER = [0, 2, 1, 3];
 const BOT_NAMES = ['Máy Xích Thố', 'Máy Bạch Mã', 'Máy Ô Truy', 'Máy Đích Lư'];
@@ -88,6 +89,7 @@ class Room {
     this.timer = null;
     this.deadline = 0;
     this.lastFirst = -1;
+    this.ask = null; // {wait: những người chưa trả lời, until, timer}
   }
 
   sockets() { return [...this.seats.filter(p => p?.ws).map(p => p.ws), ...this.watchers]; }
@@ -107,6 +109,7 @@ class Room {
       opts: this.opts,
       host: this.hostSeat(),
       watchers: this.watchers.size,
+      ask: this.ask && { seats: [0, 1, 2, 3].filter(s => this.ask.wait.has(this.seats[s])), left: Math.max(0, this.ask.until - Date.now()) },
       players: this.seats.map(p => p && { name: p.name, bot: p.bot, online: p.bot || !!p.ws, wins: p.wins }),
       game: g && G.viewFor(g, seat),
       left: this.deadline ? Math.max(0, this.deadline - Date.now()) : 0,
@@ -223,6 +226,25 @@ class Room {
     this.commit({ type: 'start' }, 300 + T.d4 + T.season); // tung xúc xắc tứ diện rồi mùa mới tới
   }
 
+  // Trước khi vào ván, hỏi những ai chưa vào đàm thoại (mỗi người một lần). Trả về false nếu không cần hỏi.
+  askVoice() {
+    const here = this.seats.filter(p => p?.ws), wait = here.filter(p => !p.ws.voice && !p.asked);
+    if (here.length < 2 || !wait.length) return false;
+    for (const p of wait) p.asked = true;
+    this.ask = { wait: new Set(wait), until: Date.now() + ASK_MS, timer: setTimeout(() => this.begin(), ASK_MS) };
+    this.push();
+    return true;
+  }
+  answer(p) {
+    if (!this.ask?.wait.delete(p)) return;
+    if (this.ask.wait.size) this.push(); else this.begin();
+  }
+  stopAsking() { clearTimeout(this.ask?.timer); this.ask = null; }
+  begin() {
+    this.stopAsking();
+    try { this.start(); } catch { this.push(); } // có người vừa rời, không đủ người nữa
+  }
+
   toLobby() {
     this.game = null;
     for (let s = 0; s < 4; s++) if (this.seats[s] && !this.seats[s].bot && !this.seats[s].ws) this.seats[s] = null;
@@ -276,7 +298,7 @@ class Room {
   drop(ws, left) {
     ws.room = null;
     ws.voice = 0;
-    const seat = this.seats.findIndex(p => p?.ws === ws);
+    const seat = this.seats.findIndex(p => p?.ws === ws), gone = this.seats[seat];
     if (seat < 0) this.watchers.delete(ws);
     else this.seats[seat].ws = null;
     this.tellVoice();
@@ -294,9 +316,13 @@ class Room {
       }, LOBBY_KEEP_MS);
     }
     if (!this.sockets().length) {
+      this.stopAsking();
       this.arm();
       this.emptyTimer = setTimeout(() => rooms.delete(this.code), ROOM_KEEP_MS);
-    } else this.push();
+    } else {
+      this.push();
+      if (gone) this.answer(gone);
+    }
   }
 }
 
@@ -357,6 +383,7 @@ const actions = {
       send(other, { t: 'bye', msg: 'Chủ phòng đã mời bạn ra khỏi phòng.' });
     }
     room.push();
+    room.answer(p);
   },
   opts(room, ws, m) {
     lobbyOnly(room); hostOnly(room, ws);
@@ -369,12 +396,14 @@ const actions = {
   start(room, ws) {
     if (room.playing()) throw new Error('Ván đang diễn ra');
     hostOnly(room, ws);
+    if (room.ask) return room.begin(); // chủ phòng không chờ nữa
     if (room.game) { // chơi lại: bỏ những người đã rời đi
       for (let s = 0; s < 4; s++) if (room.seats[s] && !room.seats[s].bot && !room.seats[s].ws) room.seats[s] = null;
       room.push();
     }
-    room.start();
+    if (!room.askVoice()) room.start();
   },
+  ready(room, ws) { if (ws.seat >= 0) room.answer(room.seats[ws.seat]); },
   lobby(room, ws) {
     if (room.playing()) throw new Error('Ván đang diễn ra');
     hostOnly(room, ws);

@@ -154,7 +154,7 @@ export function createVoice({ send, toast, onChange }) {
   function hush(id) { const p = peers.get(id); if (p) { p.off = p.audio.muted = !p.off; hushed[p.off ? 'add' : 'delete'](nameOf(id)); onChange(); } }
 
   return {
-    join, leave, stop, toggleMic, sync, receive, rejoin, hush,
+    usable, join, leave, stop, toggleMic, sync, receive, rejoin, hush,
     get on() { return on; }, get muted() { return muted; }, get mic() { return !!stream; }, get waiting() { return on && !my; },
     people: () => list.map(x => { const p = peers.get(x.id), mine = on && x.id === my; return { ...x, mine, off: !!p?.off, talk: mine ? selfTalk : !!p?.talk && !p.off, state: mine || !on ? 'ok' : p?.state ?? 'wait' }; }),
   };

@@ -39,7 +39,7 @@ Chỉ chạy **một** bản máy chủ, vì các phòng nằm trong bộ nhớ.
 
 ## Đàm thoại
 
-Trong phòng, bấm **Vào đàm thoại** để nói chuyện, tối đa 6 người. Âm thanh truyền thẳng giữa các trình duyệt (WebRTC), máy chủ chỉ giúp kết nối. Trình duyệt chỉ cho dùng micro trên link `https` hoặc `localhost`, nên chơi cùng Wi-Fi bằng link `http://192.168…` thì không đàm thoại được.
+Trong phòng, bấm **Vào đàm thoại** để nói chuyện, tối đa 6 người. Trước ván đầu tiên, mỗi người được hỏi có muốn vào đàm thoại không; ai cũng trả lời hoặc sau 15 giây (`ASK_MS`) thì ván bắt đầu. Âm thanh truyền thẳng giữa các trình duyệt (WebRTC), máy chủ chỉ giúp kết nối. Trình duyệt chỉ cho dùng micro trên link `https` hoặc `localhost`, nên chơi cùng Wi-Fi bằng link `http://192.168…` thì không đàm thoại được.
 
 Một số mạng (nhất là 4G với 4G) chặn kết nối thẳng. Khi đó cần thêm máy chủ TURN để trung chuyển âm thanh. Đặt các biến môi trường sau cho máy chủ game, **đừng ghi vào mã nguồn**:
 

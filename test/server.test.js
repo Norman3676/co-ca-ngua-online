@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 
 let proc, base;
 before(async () => {
-  proc = spawn(process.execPath, ['server.js'], { env: { ...process.env, PORT: '0', PACE: '0', MSG_BURST: '100000' } });
+  proc = spawn(process.execPath, ['server.js'], { env: { ...process.env, PORT: '0', PACE: '0', MSG_BURST: '100000', ASK_MS: '400' } });
   base = await new Promise(r => proc.stdout.on('data', d => { const m = /localhost:(\d+)/.exec(d); if (m) r(m[1]); }));
 });
 after(() => proc.kill());
@@ -18,6 +18,7 @@ class Client {
       const m = JSON.parse(e.data);
       this.log.push(m);
       if (m.t === 'state') this.state = m;
+      if (m.room?.ask?.seats.includes(m.you) && !this.quiet) this.send({ t: 'ready' });
       if (m.t === 'joined' || m.t === 'token') this.token = m.token;
       this.waits = this.waits.filter(([f, r]) => !f(m) || r(m));
       this.onState?.(m);
@@ -169,6 +170,29 @@ test('đàm thoại: danh sách, chuyển lời mời đúng người, rời là
 
   const gone = a.until(isVoice(1)); b.ws.close(); await gone; // rớt mạng cũng là rời đàm thoại
   await a.ask({ t: 'voice', on: false }, isVoice(0));
+});
+
+test('hỏi vào đàm thoại trước khi bắt đầu ván', async () => {
+  const { all: [a, b, c] } = await room(3), asked = seats => m => m.t === 'state' && !m.room.game && m.room.ask?.seats.length === seats, playing = m => m.t === 'state' && !!m.room.game;
+  a.quiet = b.quiet = c.quiet = true;
+  await c.ask({ t: 'voice', on: true }, m => m.t === 'voice' && m.you > 0);
+  const first = await a.ask({ t: 'start' }, asked(2)); // Bạn 2 đang đàm thoại rồi thì không hỏi
+  assert.deepEqual(first.room.ask.seats.toSorted(), [a.state.you, b.state.you].toSorted());
+  await a.ask({ t: 'ready' }, asked(1));
+  await a.ask({ t: 'start' }, playing); // chủ phòng không chờ nữa
+
+  const two = (await room(2)).all; two.forEach(x => { x.quiet = true; });
+  await two[0].ask({ t: 'start' }, asked(2));
+  const t = Date.now(); await two[1].until(playing); assert.ok(Date.now() - t > 200); // không ai trả lời: hết giờ là vào ván
+
+  const three = (await room(3)).all; three.forEach(x => { x.quiet = true; });
+  await three[0].ask({ t: 'start' }, asked(3));
+  three[2].send({ t: 'leave' }); await three[0].until(asked(2)); // rời đi thì thôi hỏi
+  three[1].send({ t: 'ready' }); await three[0].ask({ t: 'ready' }, playing);
+
+  const [d] = (await room(1)).all; d.quiet = true; // chơi với máy thì khỏi hỏi
+  await d.ask({ t: 'bot', seat: 1 }, isState); d.send({ t: 'start' });
+  await d.until(playing); assert.ok(!d.log.some(m => m.room?.ask));
 });
 
 test('phòng không tồn tại và đường dẫn lạ', async () => {

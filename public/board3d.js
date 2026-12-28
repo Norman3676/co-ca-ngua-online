@@ -326,7 +326,7 @@ export async function start(stage, { motion = () => 2, onLost } = {}) {
 
   // ---------- Góc nhìn: tự lùi ra vừa đủ để thấy trọn bàn ----------
   // Khung càng cao so với bề ngang thì càng nhìn từ trên xuống, để bàn lấp đầy khung và ô to, dễ bấm.
-  const homeTilt = () => (W ? max(.84, min(1.12, .9 + (H / W - .81) * 1.7)) : .9);
+  const homeTilt = () => (W ? max(.84, min(H / W > 1.15 ? 1.2 : 1.12, .9 + (H / W - .81) * 1.7)) : .9);
   const eye = { az: 0, tilt: .9, swing: 0, moved: false, zoom: 0, focus: V() };
   const edge = [];
   for (const x of [-7.9, 7.9]) for (const z of [-7.9, 7.9]) edge.push([x, -.5, z], [x * .86, 1.35, z * .86]);

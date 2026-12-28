@@ -114,6 +114,22 @@ function renderVoice() {
   people.forEach((p, i) => $('voiceList').children[i].classList.toggle('talk', p.talk));
 }
 
+// Sắp vào ván: máy chủ hỏi từng người có muốn vào đàm thoại không. Trả lời hết, hoặc hết giờ, thì ván bắt đầu.
+let askTimer;
+function renderAsk(a) {
+  const on = !!a?.seats.includes(me), was = !$('ask').hidden;
+  if (on && (voice.on || !voice.usable())) return send({ t: 'ready' }); // đã vào rồi, hoặc trình duyệt không hỗ trợ
+  show('ask', on);
+  clearInterval(askTimer);
+  if (!on) return;
+  const end = performance.now() + a.left, tick = () => { $('askTime').textContent = `Ván tự bắt đầu sau ${Math.max(0, Math.ceil((end - performance.now()) / 1000))} giây`; };
+  tick(); askTimer = setInterval(tick, 250);
+  if (!was) { $('askYes').focus(); beep(660, 160, 'sine', .1, 1.3); }
+}
+const answerAsk = yes => { show('ask', false); clearInterval(askTimer); if (yes) voice.join(); send({ t: 'ready' }); };
+$('askYes').onclick = () => answerAsk(true); $('askNo').onclick = () => answerAsk(false);
+$('ask').onkeydown = e => { if (e.key === 'Escape') answerAsk(false); };
+
 // ---------- Hàng đợi hoạt ảnh: phát lần lượt từng sự kiện ----------
 const queue = [];
 let busy = false;
@@ -220,6 +236,7 @@ function render() {
   const entering = !!g && document.body.dataset.view !== 'play';
   document.body.dataset.view = g ? 'play' : 'lobby';
   if (entering) { scrollTo(0, 0); $('rules').open = false; B.intro?.(); }
+  renderAsk(room.ask);
   show('home', false); show('room', true); renderPick(g?.offer); show('lobby', !g); show('play', !!g);
   $('roomCode').textContent = room.code;
   if (boardSeat !== me) { B.drawBoard($('board'), me); boardSeat = me; }
@@ -265,7 +282,8 @@ function renderLobby(isHost) {
   });
   const n = room.players.filter(Boolean).length;
   $('start').disabled = !isHost || n < 2;
-  $('start').textContent = !isHost ? 'Chờ chủ phòng bắt đầu' : n < 2 ? 'Cần ít nhất 2 người' : `Bắt đầu với ${n} người`;
+  const slow = room.ask?.seats.map(nameOf).join(', ');
+  $('start').textContent = slow ? (isHost ? `Đang hỏi ${slow}. Bấm để bắt đầu luôn` : `Đang chờ ${slow}`) : !isHost ? 'Chờ chủ phòng bắt đầu' : n < 2 ? 'Cần ít nhất 2 người' : `Bắt đầu với ${n} người`;
 }
 
 let clockTimer;
@@ -323,16 +341,26 @@ function renderPlay(g, isHost) {
 const seasonIcon = k => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${SEASONS[k].icon}"/></svg>`;
 const seasonTip = s => SEASONS[s.k].tip.replace('{n}', s.heat);
 const MOVED = { ha: 'Mặt trời ngả, bóng cây dời sang chỗ khác', thu: 'Gió cuốn lá vàng sang chỗ khác', dong: 'Giường được kê sang chỗ khác' };
+const phone = matchMedia('(max-width: 600px)'); // cùng mốc với phần điện thoại trong style.css
+let seasonOpen = false; // trên điện thoại, mùa thu lại thành nút tròn, bấm mới mở ra
 function renderSeason(g) {
   const s = g?.season, box = $('season');
   show('season', !!s && !g.over);
   setWeather(s?.k ?? '');
   if (!s) return;
   const x = SEASONS[s.k];
-  box.className = 's-' + s.k;
-  box.innerHTML = `${seasonIcon(s.k)}<b>${x.name}</b><span>${seasonTip(s)}</span>${s.left ? `<em>Dời <i>chỗ </i>sau ${+s.left} vòng</em>` : ''}`;
-  box.onclick = () => toast(`${x.name}: ${x.rule}`, 8000);
+  const open = seasonOpen && phone.matches;
+  box.className = `s-${s.k}${open ? ' open' : ''}`;
+  box.dataset.left = s.left || '';
+  box.setAttribute('aria-label', `${x.name}: ${open ? x.rule : seasonTip(s)}${s.left ? `. Dời chỗ sau ${s.left} vòng` : ''}`);
+  box.innerHTML = `${seasonIcon(s.k)}<b>${x.name}</b><span>${open ? x.rule : seasonTip(s)}</span>${s.left ? `<em>Dời <i>chỗ </i>sau ${+s.left} vòng</em>` : ''}`;
+  box.onclick = () => {
+    if (!phone.matches) return toast(`${x.name}: ${x.rule}`, 8000);
+    seasonOpen = !seasonOpen; renderSeason(room.game);
+  };
 }
+addEventListener('pointerdown', e => { if (seasonOpen && !e.target.closest('#season')) { seasonOpen = false; renderSeason(room?.game); } });
+phone.addEventListener('change', () => { if (room?.game) renderSeason(room.game); });
 // Vào trận: bàn cờ còn trống mùa, xúc xắc tứ diện rơi xuống chọn mùa cho cả trận, rồi mới tới lượt chọn lõi.
 async function openMatch(m) {
   const g = m.room.game;
@@ -694,7 +722,7 @@ function showHome() {
   $('homeText').textContent = invited ? `Bạn được mời vào phòng ${invited}. Nhập tên rồi vào chơi thôi.`
     : 'Tạo phòng, gửi link cho bạn bè, rồi đua ngựa về chuồng. Chơi 2 đến 4 người, thiếu người thì thêm máy.';
   $('go').textContent = invited ? `Vào phòng ${invited}` : 'Tạo phòng mới';
-  renderPick(null); setWeather('');
+  renderPick(null); renderAsk(null); setWeather('');
   B.drawBoard($('board'), 0); boardSeat = null;
   B.placeHorses([[20, 59, -1, 3], [-1, 9, 57, -1], [-1, -1, 23, 60], [58, -1, 11, 36]]);
 }

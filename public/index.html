@@ -114,7 +114,7 @@
           <div id="clock"><i></i></div>
         </div>
       </div>
-      <button id="auto" role="switch" aria-checked="false"><span>Tự đổ xúc xắc</span><i></i></button>
+      <button id="auto" role="switch" aria-checked="false"><span>Tự đổ <b>xúc xắc</b></span><i></i></button>
       <div id="act" hidden></div>
       <ol id="ranking" hidden></ol>
       <div id="again" class="row" hidden>
@@ -170,6 +170,15 @@
   <div id="allCores"></div>
 </details>
 
+<div id="ask" role="dialog" aria-modal="true" aria-labelledby="askTitle" hidden>
+  <div>
+    <h2 id="askTitle">Vào đàm thoại luôn không?</h2>
+    <p>Nói chuyện với cả phòng bằng micro trong lúc chơi. Bạn đổi ý lúc nào cũng được.</p>
+    <button class="main" id="askYes">Vào đàm thoại</button>
+    <button id="askNo">Không, chơi luôn</button>
+    <p id="askTime"></p>
+  </div>
+</div>
 <div id="toast" role="status"></div>
 <script type="module" src="app.js"></script>
 </body>
