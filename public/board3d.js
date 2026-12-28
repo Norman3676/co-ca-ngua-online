@@ -1,6 +1,7 @@
 // Bàn cờ 3D. Có cùng các hàm với board.js nên app.js dùng cái nào cũng được.
 import * as T from './vendor/three-0.188.min.js';
 import { TRACK, spot, spin, lookFrom, moveLabel, crowd } from './board.js';
+import { tr } from './i18n.js';
 import { T as TIME, hits as strikes } from './timing.js';
 import { islandGeometry } from './island.js';
 import { makeSeasons } from './seasons3d.js';
@@ -743,7 +744,7 @@ export async function start(stage, { motion = () => 2, onLost } = {}) {
     });
     on.hit?.();
     jolt(.5);
-    pow(goal, 'BỐP!');
+    pow(goal, tr('BỐP!'));
     burst(above(goal, .6), [GOLD, 0xffffff, 0xff7a2f], 36, { speed: 5.5, up: 4, size: .11 });
     shockwave(above(goal, .1), 0xffffff, 2.6, 380);
     if (v) { v.pivot.rotation.x = 0; v.mesh.scale.set(1.35, .5, 1.35); } // khựng lại một nhịp cho cú đánh có lực
@@ -759,7 +760,7 @@ export async function start(stage, { motion = () => 2, onLost } = {}) {
     m.castShadow = true; world.add(m);
     zoomTo(p, .8, 300);
     await tween(TIME.sword - 90, (_, t) => { m.position.set(p.x, p.y + .55 + (1 - t * t) * 8, p.z); m.rotation.y = t * 9; });
-    on.hit?.(); jolt(.35); pow(p, 'PHẬP!');
+    on.hit?.(); jolt(.35); pow(p, tr('PHẬP!'));
     burst(above(p, .6), [INK, PURPLE, 0xe2383f, 0xffffff], 30, { speed: 4 });
     await wait(90);
     tween(420, (_, t) => { m.scale.setScalar(t < .5 ? 1 : max(.001, 2 - 2 * t)); }).then(() => world.remove(m));
@@ -784,7 +785,7 @@ export async function start(stage, { motion = () => 2, onLost } = {}) {
       if (f.to !== null) { await arc(h, home, 760, 4 + random() * 1.5, 2); dust(home); dizzy(h); } else await tween(400, k => h.mesh.scale.setScalar(1 - k || .001));
     } else {
       if (f.why === 'amsat') await swordDrop(p, on);
-      if (f.why === 'heat') pow(p, 'NÓNG!', '#ff7a2f');
+      if (f.why === 'heat') pow(p, tr('NÓNG!'), '#ff7a2f');
       zoomTo(null, 0, 600);
       burst(above(p, .5), f.why === 'amsat' ? [INK, PURPLE, 0xe2383f] : f.why === 'heat' ? [0xff7a2f, GOLD, 0xffffff] : [PURPLE, 0xd9a6ec], 18, { speed: 2.6, up: 2.4, g: 3 });
       await tween(280, k => { h.pivot.rotation.z = -k * PI / 2; h.lift = -.3 * k; }, t => t * t);
@@ -812,7 +813,7 @@ export async function start(stage, { motion = () => 2, onLost } = {}) {
       if (f.why === 'huydiet' && !(f.to >= 0 && f.to !== null)) { // cả bàn nổ cùng lúc
         const all = [f];
         while (fx[i + 1] && !(fx[i + 1].to >= 0 && fx[i + 1].to !== null)) all.push(fx[++i]);
-        on.hit?.(); jolt(.7); pow(V(0, 1, 0), 'BÙM!', '#ff7a2f');
+        on.hit?.(); jolt(.7); pow(V(0, 1, 0), tr('BÙM!'), '#ff7a2f');
         shockwave(V(0, .3, 0), 0xff7a2f, 11, 800);
         burst(V(0, TOP_H, 0), [0xff7a2f, GOLD, 0xffffff], 60, { speed: 8, up: 6, size: .14 });
         await Promise.all(all.map(x => { on.slide(x); const h = horses[`${x.seat}-${x.horse}`]; return h && die(h, { ...x, why: 'huydiet' }, count, on); }));
@@ -852,7 +853,7 @@ export async function start(stage, { motion = () => 2, onLost } = {}) {
         const trail = setInterval(() => burst(above(h.root.position, h.lift + .3), [GOLD, 0xc9b6ff], 3, { speed: .5, up: .4, g: 1 }), 40);
         await arc(h, goal, TIME.fly - 40, 4.2, 1, inOut);
         clearInterval(trail);
-        if (hitting) { on.hit?.(); pow(goal, 'BỐP!'); }
+        if (hitting) { on.hit?.(); pow(goal, tr('BỐP!')); }
         dust(goal, true); press(f.seat, f.to); jolt(.3); squash(h, .35);
         if (f.to > 55) burst(above(goal, .3), [GOLD, 0xffffff], 24, { up: 5 });
       } else if (f.to === null || f.to < 0) {
@@ -1150,7 +1151,7 @@ export async function start(stage, { motion = () => 2, onLost } = {}) {
   async function slipDice(list) {
     const was = dice.map(d => ({ p: d.position.clone(), q: d.quaternion.clone(), s: d.scale.x })), old = shown.split(',');
     shown = list.join(); layDice(list);
-    pow(V(0, TOP_H, 0), 'TRƯỢT!', '#7fd0f5');
+    pow(V(0, TOP_H, 0), tr('TRƯỢT!'), '#7fd0f5');
     burst(V(0, TOP_H + .1, 0), [0xdff2ff, 0x9bd8f5, 0xffffff], 26, { speed: 3.4, up: 2.4, size: .09 });
     const spinQ = new T.Quaternion(), axis = V(.35, 0, 1).normalize();
     await Promise.all(dice.map((d, i) => {
@@ -1230,7 +1231,7 @@ export async function start(stage, { motion = () => 2, onLost } = {}) {
   function armDie(fn) { // bấm thẳng vào xúc xắc trên bàn để đổ
     if (!dice.length) layDice([6]), shown = '6';
     dieCan = true;
-    const p = V(0, TOP_H, 0), h = hit('dice', 'Đổ xúc xắc', () => { clearChoices(); fn(); }, { at: p, box: 1.5, ring: addRing(V(0, .02, 0), GOLD) });
+    const p = V(0, TOP_H, 0), h = hit('dice', tr('Đổ xúc xắc'), () => { clearChoices(); fn(); }, { at: p, box: 1.5, ring: addRing(V(0, .02, 0), GOLD) });
     h.b.tabIndex = -1; // đã có nút xúc xắc ở bảng bên cho bàn phím
     aim(); placeHits(); // đặt nút đúng chỗ ngay, không chờ khung hình sau
     redraw();

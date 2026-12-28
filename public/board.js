@@ -1,4 +1,6 @@
 // Vẽ bàn cờ 15x15 ô bằng SVG và đặt ngựa lên đó.
+import { tr } from './i18n.js';
+
 const NS = 'http://www.w3.org/2000/svg';
 export const COLORS = ['var(--c0)', 'var(--c1)', 'var(--c2)', 'var(--c3)'];
 export const COLOR_NAMES = ['Đỏ', 'Xanh dương', 'Xanh lá', 'Vàng'];
@@ -274,10 +276,10 @@ export function clearChoices() {
 }
 
 // Lãnh địa cho ra quân ở cổng chuồng khác: nói rõ cổng nào.
-export const gateName = (seat, to) => (to ? `ra quân ở cổng ${COLOR_NAMES[(seat + to / 14) % 4]}` : 'ra quân');
+export const gateName = (seat, to) => (to ? tr('ra quân ở cổng {0}', COLOR_NAMES[(seat + to / 14) % 4]) : tr('ra quân'));
 
-const moveName = (seat, m) => m.from < 0 ? gateName(seat, m.to) : m.to > 55 ? `lên bậc ${m.to - 55}` : `${m.leap ? 'nhót' : 'đi'} ${m.to - m.from} ô`;
-export const moveLabel = (seat, m) => `Ngựa ${m.horse + 1}: ${moveName(seat, m)}${m.kick ? ', đá ngựa đối phương' : ''}`;
+const moveName = (seat, m) => m.from < 0 ? gateName(seat, m.to) : m.to > 55 ? tr('lên bậc {0}', m.to - 55) : tr(m.leap ? 'nhót {0} ô' : 'đi {0} ô', m.to - m.from);
+export const moveLabel = (seat, m) => tr(m.kick ? 'Ngựa {0}: {1}, đá ngựa đối phương' : 'Ngựa {0}: {1}', m.horse + 1, moveName(seat, m));
 
 // Bật các con được đi. Con có nhiều đích thì bấm vào ô đích; bấm vào ngựa là chọn đích xa nhất.
 export function setMoves(seat, moves, pick) {

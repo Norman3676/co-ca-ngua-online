@@ -1,3 +1,5 @@
+import { tr } from './i18n.js';
+
 // Đàm thoại trong phòng: âm thanh đi thẳng giữa các trình duyệt (WebRTC), máy chủ chỉ chuyển lời mời kết nối.
 // Mỗi lần vào đàm thoại được máy chủ cấp một số mới; người có số lớn hơn (vào sau) là người gọi trước.
 const TALK = .02;      // âm lượng từ mức này trở lên thì coi là đang nói
@@ -5,7 +7,8 @@ const RETRIES = 3;     // số lần nối lại khi đứt đường truyền
 // Mở trang với ?turn=1 để thử máy chủ TURN: máy này chỉ được đi đường trung chuyển, rồi báo kết quả.
 const TEST = new URLSearchParams(location.search).get('turn') === '1';
 
-export function createVoice({ send, toast, onChange }) {
+export function createVoice({ send, toast: show, onChange }) {
+  const toast = (text, ms) => show(tr(text), ms);
   let on = false, muted = false, stream = null, my = 0, list = [], ice = [], ctx = null, timer = 0, visit = 0, self = null;
   const peers = new Map(); // số → {pc, audio, state, off, talk, chain, ...}
 
@@ -27,7 +30,7 @@ export function createVoice({ send, toast, onChange }) {
     catch (e) { why = e.name === 'NotAllowedError' ? 'Bạn chưa cho phép dùng micro' : 'Không mở được micro'; }
     if (v !== visit) return mic?.getTracks().forEach(t => t.stop()); // đã rời phòng trong lúc chờ xin phép
     stream = mic;
-    if (why) toast(`${why}, nên bạn chỉ nghe được thôi.`, 6000);
+    if (why) show(tr('{0}, nên bạn chỉ nghe được thôi.', tr(why)), 6000);
     self = meter(stream);
     stream?.getAudioTracks()[0].addEventListener('ended', () => { if (v === visit) toast('Micro vừa bị ngắt. Bạn rời rồi vào lại đàm thoại nhé.', 6000); });
     timer = setInterval(listen, 150);

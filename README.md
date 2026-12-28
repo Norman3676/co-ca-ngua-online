@@ -51,6 +51,12 @@ Một số mạng (nhất là 4G với 4G) chặn kết nối thẳng. Khi đó 
 
 Kiểm tra: một người mở game với `?turn=1` ở cuối địa chỉ (ví dụ `https://ten-game.onrender.com/?turn=1`), tạo phòng rồi đàm thoại với một người khác. Trang sẽ báo TURN có hoạt động không.
 
+## Ngôn ngữ
+
+Mỗi người tự chọn tiếng Việt hoặc tiếng Anh ở trang đầu hoặc trong phòng chờ; người trong cùng phòng có thể xem hai thứ tiếng khác nhau. Link mời gửi từ giao diện tiếng Anh có `?lang=en`, nên người nhận mở ra cũng là tiếng Anh.
+
+Mã nguồn viết bằng tiếng Việt, bản dịch nằm ở `public/en.js`. Thêm hoặc sửa một câu (kể cả lõi mới) thì sửa luôn ở đó; `npm test` sẽ báo câu nào còn thiếu.
+
 ## Lõi
 
 Chủ phòng bật hoặc tắt lõi ở phòng chờ. Mỗi người chọn 1 trong 3 thẻ ở đầu ván, vòng 8 và vòng 18. Danh sách đầy đủ nằm trong mục **Luật chơi** ở cuối trang game.
@@ -72,6 +78,7 @@ Trận nào cũng có một mùa, chọn bằng xúc xắc tứ diện tung ở 
 | `public/island.js`, `sky.svg`, `clouds.svg` | Đảo cỏ và nền trời |
 | `public/timing.js` | Thời lượng hoạt ảnh, máy chủ và trang web dùng chung |
 | `public/voice.js` | Đàm thoại |
+| `public/i18n.js`, `public/en.js` | Đổi ngôn ngữ và bản dịch tiếng Anh |
 | `public/board.js` | Bàn phẳng, dùng khi máy không chạy được 3D |
 | `public/vendor/` | Thư viện three.js 0.188 (giấy phép MIT), đã rút gọn |
 | `server.js` | Phòng, lượt, xúc xắc, trò chuyện |
