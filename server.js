@@ -15,10 +15,15 @@ import { T, times, fxTime } from './public/timing.js';
 const PORT = Number(process.env.PORT ?? 3000);
 const PACE = Number(process.env.PACE ?? 1); // <1 để phần tự động chạy nhanh khi kiểm thử
 const MSG_BURST = Number(process.env.MSG_BURST ?? 30); // chống spam: số tin gửi dồn tối đa
-// Máy chủ giúp hai người tìm đường nối thẳng khi đàm thoại. Có máy chủ TURN riêng thì đặt ICE_SERVERS (JSON) để thay.
+// Máy chủ giúp hai người nối với nhau khi đàm thoại: STUN tìm đường nối thẳng, TURN trung chuyển khi mạng chặn nối thẳng.
+// Có tài khoản TURN thì đặt TURN_USERNAME và TURN_PASSWORD; muốn tự khai báo cả danh sách thì đặt ICE_SERVERS (JSON).
 const ICE = (() => {
   try { if (process.env.ICE_SERVERS) return JSON.parse(process.env.ICE_SERVERS); } catch { console.error('ICE_SERVERS không phải JSON hợp lệ, dùng mặc định.'); }
-  return [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
+  const env = k => (process.env[k] ?? '').trim(); // chép từ trang web hay dính khoảng trắng
+  const list = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
+  const host = env('TURN_HOST') || 'global.relay.metered.ca', username = env('TURN_USERNAME'), credential = env('TURN_PASSWORD');
+  if (username && credential) list.push({ urls: [`turn:${host}:80`, `turn:${host}:80?transport=tcp`, `turn:${host}:443`, `turns:${host}:443?transport=tcp`], username, credential });
+  return list;
 })();
 const MAX_VOICE = 6; // mỗi người nối thẳng với mọi người còn lại, đông quá thì nặng mạng
 const RTC_BURST = 150; // tin kết nối đàm thoại có hạn mức riêng, để không làm nghẽn nước đi
@@ -505,5 +510,6 @@ server.listen(PORT, () => {
   const port = server.address().port;
   console.log(`\n  Cờ cá ngựa đang chạy\n\n  Trên máy này:   http://localhost:${port}`);
   for (const u of lanUrls()) console.log(`  Cùng Wi-Fi:     ${u}`);
+  console.log(`\n  Đàm thoại:      ${/"turns?:/.test(JSON.stringify(ICE)) ? 'có máy chủ TURN' : 'chưa có máy chủ TURN, chỉ nối thẳng'}`);
   console.log('\n  Chơi qua Internet: xem README.md\n');
 });

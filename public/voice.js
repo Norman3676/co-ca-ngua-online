@@ -2,6 +2,8 @@
 // Mỗi lần vào đàm thoại được máy chủ cấp một số mới; người có số lớn hơn (vào sau) là người gọi trước.
 const TALK = .02;      // âm lượng từ mức này trở lên thì coi là đang nói
 const RETRIES = 3;     // số lần nối lại khi đứt đường truyền
+// Mở trang với ?turn=1 để thử máy chủ TURN: máy này chỉ được đi đường trung chuyển, rồi báo kết quả.
+const TEST = new URLSearchParams(location.search).get('turn') === '1';
 
 export function createVoice({ send, toast, onChange }) {
   let on = false, muted = false, stream = null, my = 0, list = [], ice = [], ctx = null, timer = 0, visit = 0, self = null;
@@ -10,6 +12,7 @@ export function createVoice({ send, toast, onChange }) {
   const hushed = new Set(); // tên những người mình đã tắt tiếng, để họ rớt mạng vào lại vẫn im
   const nameOf = id => list.find(x => x.id === id)?.name;
 
+  const hasTurn = () => JSON.stringify(ice).includes('"turn');
   const usable = () => !!(navigator.mediaDevices?.getUserMedia && globalThis.RTCPeerConnection);
 
   async function join() {
@@ -57,7 +60,9 @@ export function createVoice({ send, toast, onChange }) {
     if (m.full) { stop(); toast('Đàm thoại đã đủ người.'); }
     if (on && m.you) {
       if (my && my !== m.you) for (const id of [...peers.keys()]) hangUp(id);
+      const first = !my;
       my = m.you; ice = m.ice ?? ice;
+      if (TEST && first && !hasTurn()) toast('Thử TURN: máy chủ game chưa được khai báo TURN.', 15000);
       for (const id of [...peers.keys()]) if (!list.some(x => x.id === id)) hangUp(id);
       for (const x of list) if (x.id !== my && !peers.has(x.id)) { const p = open(x.id); if (my > x.id) offer(p); }
     }
@@ -68,11 +73,12 @@ export function createVoice({ send, toast, onChange }) {
 
   // ---------- Kết nối với từng người ----------
   function open(id) {
-    const pc = new RTCPeerConnection({ iceServers: ice });
+    const pc = new RTCPeerConnection({ iceServers: ice, ...(TEST && { iceTransportPolicy: 'relay' }) });
     const p = { id, pc, state: 'wait', off: false, talk: false, tries: 0, chain: Promise.resolve(), out: [], meter: null };
     p.audio = new Audio(); p.audio.autoplay = true; p.audio.setAttribute('playsinline', '');
     p.off = p.audio.muted = hushed.has(nameOf(id));
     peers.set(id, p);
+    if (TEST && hasTurn()) p.test = setTimeout(() => toast('Thử TURN: KHÔNG nối được. Kiểm tra lại tên và mật khẩu TURN.', 15000), 20000);
     pc.ontrack = e => {
       const s = e.streams[0] ?? new MediaStream([e.track]);
       p.audio.srcObject = s; p.audio.play().catch(() => {});
@@ -87,7 +93,7 @@ export function createVoice({ send, toast, onChange }) {
       if (peers.get(id) !== p) return;
       const s = pc.connectionState;
       p.state = s === 'connected' ? 'ok' : s === 'failed' ? 'fail' : 'wait';
-      if (s === 'connected') p.tries = 0;
+      if (s === 'connected') { p.tries = 0; if (p.test) { clearTimeout(p.test); p.test = null; toast('Thử TURN: hoạt động tốt.', 15000); } }
       if (s === 'failed' && my > id && p.tries++ < RETRIES) { p.state = 'wait'; offer(p, true); }
       onChange();
     };
@@ -96,7 +102,7 @@ export function createVoice({ send, toast, onChange }) {
   function hangUp(id) {
     const p = peers.get(id);
     peers.delete(id);
-    clearTimeout(p.flush);
+    clearTimeout(p.flush); clearTimeout(p.test);
     p.pc.close(); p.audio.srcObject = null;
   }
   const tell = (p, data) => { if (peers.get(p.id) === p) send({ t: 'rtc', to: p.id, data }); };

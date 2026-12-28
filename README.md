@@ -41,7 +41,15 @@ Chỉ chạy **một** bản máy chủ, vì các phòng nằm trong bộ nhớ.
 
 Trong phòng, bấm **Vào đàm thoại** để nói chuyện, tối đa 6 người. Âm thanh truyền thẳng giữa các trình duyệt (WebRTC), máy chủ chỉ giúp kết nối. Trình duyệt chỉ cho dùng micro trên link `https` hoặc `localhost`, nên chơi cùng Wi-Fi bằng link `http://192.168…` thì không đàm thoại được.
 
-Một số mạng (nhất là 4G với 4G) chặn kết nối thẳng. Khi đó cần thêm máy chủ TURN: đặt biến môi trường `ICE_SERVERS`, ví dụ `[{"urls":"turn:may-chu:3478","username":"ten","credential":"mat-khau"}]`.
+Một số mạng (nhất là 4G với 4G) chặn kết nối thẳng. Khi đó cần thêm máy chủ TURN để trung chuyển âm thanh. Đặt các biến môi trường sau cho máy chủ game, **đừng ghi vào mã nguồn**:
+
+| Biến | Giá trị |
+| --- | --- |
+| `TURN_USERNAME`, `TURN_PASSWORD` | Tên và mật khẩu do dịch vụ TURN cấp |
+| `TURN_HOST` | Địa chỉ máy chủ, mặc định `global.relay.metered.ca` (dịch vụ Metered) |
+| `ICE_SERVERS` | Tùy chọn: tự khai báo cả danh sách bằng JSON, thay cho các biến trên |
+
+Kiểm tra: một người mở game với `?turn=1` ở cuối địa chỉ (ví dụ `https://ten-game.onrender.com/?turn=1`), tạo phòng rồi đàm thoại với một người khác. Trang sẽ báo TURN có hoạt động không.
 
 ## Lõi
 
