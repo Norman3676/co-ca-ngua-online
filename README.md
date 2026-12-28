@@ -37,6 +37,12 @@ Với Render, file `render.yaml` đã khai báo sẵn những mục trên: đưa
 
 Chỉ chạy **một** bản máy chủ, vì các phòng nằm trong bộ nhớ. Khởi động lại máy chủ là mất các ván đang chơi.
 
+## Đàm thoại
+
+Trong phòng, bấm **Vào đàm thoại** để nói chuyện, tối đa 6 người. Âm thanh truyền thẳng giữa các trình duyệt (WebRTC), máy chủ chỉ giúp kết nối. Trình duyệt chỉ cho dùng micro trên link `https` hoặc `localhost`, nên chơi cùng Wi-Fi bằng link `http://192.168…` thì không đàm thoại được.
+
+Một số mạng (nhất là 4G với 4G) chặn kết nối thẳng. Khi đó cần thêm máy chủ TURN: đặt biến môi trường `ICE_SERVERS`, ví dụ `[{"urls":"turn:may-chu:3478","username":"ten","credential":"mat-khau"}]`.
+
 ## Lõi
 
 Chủ phòng bật hoặc tắt lõi ở phòng chờ. Mỗi người chọn 1 trong 3 thẻ ở đầu ván, vòng 8 và vòng 18. Danh sách đầy đủ nằm trong mục **Luật chơi** ở cuối trang game.
@@ -57,6 +63,7 @@ Trận nào cũng có một mùa, chọn bằng xúc xắc tứ diện tung ở 
 | `public/seasons3d.js` | Cây lớn và cảnh từng mùa trên bàn 3D |
 | `public/island.js`, `sky.svg`, `clouds.svg` | Đảo cỏ và nền trời |
 | `public/timing.js` | Thời lượng hoạt ảnh, máy chủ và trang web dùng chung |
+| `public/voice.js` | Đàm thoại |
 | `public/board.js` | Bàn phẳng, dùng khi máy không chạy được 3D |
 | `public/vendor/` | Thư viện three.js 0.188 (giấy phép MIT), đã rút gọn |
 | `server.js` | Phòng, lượt, xúc xắc, trò chuyện |

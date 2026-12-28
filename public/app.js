@@ -2,6 +2,7 @@ import * as flat from './board.js';
 import { CORES, TIERS } from './cores.js';
 import { SEASONS } from './seasons.js';
 import { T as TIME, setPace } from './timing.js';
+import { createVoice } from './voice.js';
 
 const { dieFace, COLORS, COLOR_NAMES } = flat;
 let B = flat; // bàn cờ đang dùng: phẳng, hoặc 3D khi tải xong
@@ -65,18 +66,52 @@ function receive(m) {
     if (location.hash.slice(1) !== code) history.replaceState(null, '', '#' + code);
     $('chatLog').replaceChildren();
     m.chat.forEach(addChat);
+    voice.rejoin();
   } else if (m.t === 'token') saveToken(m.code, m.token);
   else if (m.t === 'state') { queue.push(m); drain(); }
   else if (m.t === 'chat') { addChat(m.m); if (m.m.seat !== me) beep(660, 60, 'sine', .07); }
+  else if (m.t === 'voice') voice.sync(m);
+  else if (m.t === 'rtc') voice.receive(m);
   else if (m.t === 'error') toast(m.msg);
   else if (m.t === 'bye' || m.t === 'gone') { if (m.t === 'gone') forget(); goHome(); toast(m.msg); }
 }
 function forget() { store(sessionStorage, 'seat-' + code, null); store(localStorage, 'seat-' + code, null); }
 function goHome() {
+  voice.stop(); voice.sync({ list: [] });
   wanted = false; ws?.close(); ws = null;
   code = ''; room = null; me = -1; queue.length = 0;
   history.replaceState(null, '', location.pathname);
   showHome();
+}
+
+// ---------- Đàm thoại ----------
+const voice = createVoice({ send, toast, onChange: renderVoice });
+$('voiceJoin').onclick = voice.join; $('voiceLeave').onclick = voice.leave; $('voiceMic').onclick = voice.toggleMic;
+let voiceSeen = '';
+function renderVoice() {
+  if (!voice) return;
+  show('voiceJoin', !voice.on); show('voiceLeave', voice.on); show('voiceMic', voice.on && !voice.waiting);
+  $('voiceMic').disabled = !voice.mic;
+  $('voiceMic').textContent = !voice.mic ? 'Chỉ nghe' : voice.muted ? 'Micro: tắt' : 'Micro: bật';
+  $('voiceMic').classList.toggle('off', voice.muted);
+  $('voiceMic').setAttribute('aria-pressed', voice.mic && !voice.muted);
+  const people = voice.people(), key = JSON.stringify(people.map(({ talk, ...p }) => p)) + voice.on;
+  if (key !== voiceSeen) {
+    voiceSeen = key;
+    $('voiceList').replaceChildren(...people.map(p => {
+      const b = document.createElement('button');
+      b.style.setProperty('--c', COLORS[p.seat] ?? 'var(--ink)');
+      b.textContent = p.name;
+      const note = !p.mic ? 'chỉ nghe' : p.muted ? 'tắt mic' : p.off ? 'bạn đã tắt tiếng' : p.state === 'fail' ? 'không nối được' : p.state === 'wait' ? 'đang nối…' : '';
+      if (note) { const s = document.createElement('small'); s.textContent = note; b.append(' ', s); }
+      b.disabled = !voice.on || p.mine;
+      if (!b.disabled) { b.title = p.off ? `Nghe lại ${p.name}` : `Tắt tiếng ${p.name} ở máy bạn`; b.setAttribute('aria-pressed', p.off); }
+      b.classList.toggle('off', p.off || p.muted || !p.mic);
+      b.onclick = () => voice.hush(p.id);
+      return b;
+    }));
+  }
+  people.forEach((p, i) => $('voiceList').children[i].classList.toggle('talk', p.talk));
 }
 
 // ---------- Hàng đợi hoạt ảnh: phát lần lượt từng sự kiện ----------

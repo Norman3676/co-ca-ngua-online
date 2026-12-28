@@ -15,6 +15,14 @@ import { T, times, fxTime } from './public/timing.js';
 const PORT = Number(process.env.PORT ?? 3000);
 const PACE = Number(process.env.PACE ?? 1); // <1 để phần tự động chạy nhanh khi kiểm thử
 const MSG_BURST = Number(process.env.MSG_BURST ?? 30); // chống spam: số tin gửi dồn tối đa
+// Máy chủ giúp hai người tìm đường nối thẳng khi đàm thoại. Có máy chủ TURN riêng thì đặt ICE_SERVERS (JSON) để thay.
+const ICE = (() => {
+  try { if (process.env.ICE_SERVERS) return JSON.parse(process.env.ICE_SERVERS); } catch { console.error('ICE_SERVERS không phải JSON hợp lệ, dùng mặc định.'); }
+  return [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
+})();
+const MAX_VOICE = 6; // mỗi người nối thẳng với mọi người còn lại, đông quá thì nặng mạng
+const RTC_BURST = 150; // tin kết nối đàm thoại có hạn mức riêng, để không làm nghẽn nước đi
+let voiceNo = 0;
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 
 const TURN_MS = 30_000;       // thời gian nghĩ của người chơi
@@ -113,6 +121,13 @@ class Room {
     for (const ws of this.sockets()) send(ws, { t: 'chat', m });
   }
 
+  // Ai đang trong đàm thoại. ws.voice là số của lần vào này, 0 là không tham gia.
+  callers() { return this.sockets().filter(ws => ws.voice); }
+  tellVoice(only = null, more = {}) {
+    const list = this.callers().map(ws => ({ id: ws.voice, seat: ws.seat, name: this.seats[ws.seat]?.name ?? ws.name, mic: ws.mic, muted: ws.muted }));
+    for (const ws of only ? [only] : this.sockets()) send(ws, { t: 'voice', list, you: ws.voice, ...(ws.voice && { ice: ICE }), ...more });
+  }
+
   // Hẹn giờ cho hành động tự động kế tiếp. busy = thời gian hoạt ảnh đang chạy ở máy khách.
   arm(busy = 0) {
     clearTimeout(this.timer);
@@ -188,6 +203,7 @@ class Room {
     if (id === 'xoaybai') { // đổi màu cờ: hai người đổi ghế cho nhau
       [this.seats[seat], this.seats[target]] = [this.seats[target], this.seats[seat]];
       for (const s of [seat, target]) if (this.seats[s].ws) this.seats[s].ws.seat = s;
+      this.tellVoice();
     }
     this.commit({ type: 'use', seat, id, target }, 900);
   }
@@ -245,6 +261,7 @@ class Room {
       clearTimeout(this.emptyTimer);
     }
     send(ws, { t: 'joined', code: this.code, token: this.seats[seat]?.token ?? null, chat: this.chat, lan: ws.lan });
+    this.tellVoice();
     // Chỉ hẹn giờ lại khi cần: lượt của chính người này, hoặc ván đang tạm dừng.
     if (this.playing() && (this.game.turn === seat || this.sockets().length === 1)) this.arm();
     this.push();
@@ -253,11 +270,13 @@ class Room {
   // Mất kết nối (left=false) hoặc bấm rời phòng (left=true).
   drop(ws, left) {
     ws.room = null;
+    ws.voice = 0;
     const seat = this.seats.findIndex(p => p?.ws === ws);
     if (seat < 0) this.watchers.delete(ws);
-    else {
+    else this.seats[seat].ws = null;
+    this.tellVoice();
+    if (seat >= 0) {
       const p = this.seats[seat];
-      p.ws = null;
       if (this.playing()) {
         if (left) p.bot = true; // máy chơi tiếp thay
         if (this.game.phase === 'pick') {
@@ -310,6 +329,7 @@ const actions = {
       room.seats[ws.seat] = null;
       ws.seat = to;
     }
+    room.tellVoice();
     room.push();
   },
   bot(room, ws, m) {
@@ -327,6 +347,8 @@ const actions = {
     if (p.ws) {
       const other = p.ws;
       other.room = null;
+      other.voice = 0;
+      room.tellVoice();
       send(other, { t: 'bye', msg: 'Chủ phòng đã mời bạn ra khỏi phòng.' });
     }
     room.push();
@@ -411,6 +433,18 @@ const actions = {
     const text = clean(m.text, 200);
     if (text) room.say(ws.seat >= 0 ? room.seats[ws.seat].name : ws.name, text, ws.seat);
   },
+  voice(room, ws, m) {
+    if (m.on === true) {
+      if (!ws.voice && room.callers().length >= MAX_VOICE) return room.tellVoice(ws, { full: true });
+      ws.voice = ++voiceNo; ws.mic = !!m.mic; ws.muted = false;
+    } else if (m.on === false) ws.voice = 0;
+    else if (ws.voice) ws.muted = !!m.muted;
+    room.tellVoice();
+  },
+  rtc(room, ws, m) { // chuyển lời mời kết nối cho đúng một người cùng đàm thoại, máy chủ không đọc nội dung
+    const to = ws.voice && room.callers().find(x => x !== ws && x.voice === m.to);
+    if (to) send(to, { t: 'rtc', from: ws.voice, data: m.data });
+  },
   leave(room, ws) { room.drop(ws, true); },
 };
 
@@ -420,22 +454,25 @@ function lanUrls() {
     .map(a => `http://${a.address}:${server.address().port}`);
 }
 
-const wss = new WebSocketServer({ server, maxPayload: 4096 });
+const wss = new WebSocketServer({ server, maxPayload: 16384 });
 wss.on('connection', (ws, req) => {
   ws.alive = true;
   ws.room = null;
   ws.seat = -1;
   ws.budget = MSG_BURST;
+  ws.rtcBudget = RTC_BURST;
+  ws.voice = 0; ws.mic = false; ws.muted = false;
   // Chủ phòng mở bằng localhost thì link đó vô dụng với bạn bè: gửi kèm địa chỉ trong mạng.
   ws.lan = /^(localhost|127\.0\.0\.1)(:|$)/.test(req.headers.host ?? '') ? lanUrls() : [];
   ws.on('pong', () => { ws.alive = true; });
   ws.on('error', () => {});
   ws.on('close', () => ws.room?.drop(ws, false));
   ws.on('message', raw => {
-    if (--ws.budget < 0) return; // chống spam, được nạp lại mỗi giây
+    const purse = raw.subarray(0, 10).toString() === '{"t":"rtc"' ? 'rtcBudget' : 'budget';
+    if (--ws[purse] < 0) return; // chống spam, được nạp lại mỗi giây
     let m;
     try { m = JSON.parse(raw); } catch { return; }
-    if (!m || typeof m !== 'object') return;
+    if (!m || typeof m !== 'object' || (purse === 'rtcBudget') !== (m.t === 'rtc')) return;
     try {
       if (m.t === 'create' || m.t === 'join') {
         if (ws.room) return;
@@ -451,7 +488,7 @@ wss.on('connection', (ws, req) => {
   });
 });
 
-setInterval(() => { for (const ws of wss.clients) ws.budget = Math.min(MSG_BURST, ws.budget + 6); }, 1000).unref();
+setInterval(() => { for (const ws of wss.clients) { ws.budget = Math.min(MSG_BURST, ws.budget + 6); ws.rtcBudget = Math.min(RTC_BURST, ws.rtcBudget + 15); } }, 1000).unref();
 setInterval(() => {
   for (const ws of wss.clients) {
     if (!ws.alive) { ws.terminate(); continue; }

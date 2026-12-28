@@ -146,6 +146,31 @@ test('rời giữa ván thì máy chơi thay', async () => {
   a.ws.close();
 });
 
+test('đàm thoại: danh sách, chuyển lời mời đúng người, rời là hết', async () => {
+  const { all: [a, b, c] } = await room(3), other = (await room(1)).all[0];
+  const isVoice = n => m => m.t === 'voice' && m.list.length === n, isRtc = m => m.t === 'rtc';
+  const va = await a.ask({ t: 'voice', on: true, mic: true }, isVoice(1));
+  assert.ok(va.you > 0 && va.ice.length);
+  const seen = c.until(isVoice(2));
+  const vb = await b.ask({ t: 'voice', on: true, mic: false }, isVoice(2));
+  const vc = await seen; // người chưa vào vẫn thấy ai đang nói chuyện, nhưng không có số
+  assert.equal(vc.you, 0); assert.equal(vc.ice, undefined);
+  assert.deepEqual(vb.list.map(x => [x.name, x.mic]), [['An', true], ['Bạn 1', false]]);
+  assert.ok(vb.you > va.you);
+
+  const got = a.until(isRtc), sdp = 'x'.repeat(9000); // lời mời dài hơn tin thường nhiều
+  b.send({ t: 'rtc', to: va.you, data: { sdp } });
+  assert.deepEqual(await got, { t: 'rtc', from: vb.you, data: { sdp } });
+  c.send({ t: 'rtc', to: va.you, data: 1 }); // chưa vào đàm thoại
+  other.send({ t: 'voice', on: true }); await other.until(isVoice(1));
+  other.send({ t: 'rtc', to: va.you, data: 2 }); // khác phòng
+  await a.ask({ t: 'voice', muted: true }, m => m.t === 'voice' && m.list[0].muted);
+  assert.equal(a.log.filter(isRtc).length, 1);
+
+  const gone = a.until(isVoice(1)); b.ws.close(); await gone; // rớt mạng cũng là rời đàm thoại
+  await a.ask({ t: 'voice', on: false }, isVoice(0));
+});
+
 test('phòng không tồn tại và đường dẫn lạ', async () => {
   const c = new Client();
   await c.ask({ t: 'join', code: 'KHONG', name: 'x' }, m => m.t === 'gone');

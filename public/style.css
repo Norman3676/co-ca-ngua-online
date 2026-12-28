@@ -356,6 +356,12 @@ body[data-view=lobby] #chat { min-height: 0; }
 #room > * { flex-shrink: 0; }
 #chatLog p { overflow-wrap: anywhere; }
 #chatLog b { color: color-mix(in srgb, var(--c, var(--ink)) 62%, #000); }
+#voice { display: grid; gap: 6px; flex: none; }
+#voice .row { display: flex; gap: 6px; } #voice .row button { flex: 1 1 0; min-height: 38px; padding: 4px 8px; font-size: 14px; white-space: nowrap; }
+#voiceMic { background: var(--gold); } #voiceMic.off, #voiceMic:disabled { background: var(--soft); }
+#voiceList { display: flex; flex-wrap: wrap; gap: 6px; } #voiceList:empty { display: none; }
+#voiceList button { min-height: 30px; max-width: 100%; padding: 2px 10px; font-size: 13px; border-color: var(--c); border-left-width: 9px; opacity: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#voiceList button.off { background: var(--soft); } #voiceList button.talk { box-shadow: 0 0 0 3px var(--gold); }
 #quick { display: flex; gap: 6px; overflow-x: auto; flex: none; scrollbar-width: none; }
 #quick button { flex: none; font-size: 14px; padding: 4px 12px; border-color: #cdb9d2; }
 
@@ -431,6 +437,8 @@ body[data-view=play] #rules:not([open]) { display: none; } /* mở bằng nút L
   #act { gap: 6px; } #act button:not(.num) { min-height: 38px; padding: 4px 10px; }
   body[data-view=play] #chat { flex: 1 1 0; min-height: 0; padding: 12px; border: 3px solid var(--ink); border-radius: 18px; background: var(--paper); }
   body[data-view=play] #chatForm button { padding: 8px 10px; }
+  body[data-view=play] #voice { padding: 8px; border: 3px solid var(--ink); border-radius: 18px; background: var(--paper); }
+  body[data-view=play] #voice .row button { font-size: 13px; min-height: 34px; padding: 2px 4px; }
   body[data-view=play] #pick { inset: 0; }
 }
 @media (min-width: 1080px) and (max-width: 1499px) { body[data-view=play] #room h2 span { display: none; } body[data-view=play] #room h2 { font-size: 21px; } }
@@ -462,7 +470,7 @@ body[data-view=play] #rules:not([open]) { display: none; } /* mở bằng nút L
   body[data-view=play] #stage { aspect-ratio: 1 / .98; }
   body[data-view=play] #room { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 10px; width: auto; max-width: none; max-height: none; margin: 0 8px; padding: 12px; }
   body[data-view=play] #play, body[data-view=play] #chat, body[data-view=play] #room header { grid-column: 1 / -1; }
-  #season { order: 1; grid-column: 1 / -1; } #play { order: 1; } #pTL { order: 2; } #pTR { order: 3; } #pBL { order: 4; } #pBR { order: 5; } body[data-view=play] #chat { order: 6; } body[data-view=play] #room header { order: 7; }
+  #season { order: 1; grid-column: 1 / -1; } #play { order: 1; } #pTL { order: 2; } #pTR { order: 3; } #pBL { order: 4; } #pBR { order: 5; } body[data-view=play] #voice { order: 1; grid-column: 1 / -1; } body[data-view=play] #chat { order: 6; } body[data-view=play] #room header { order: 7; }
   body[data-view=play] #chatLog { height: 120px; flex: none; }
   .pcard { padding: 8px; border-left-width: 9px; } .phead b { grid-column: 1 / -1; font-size: 18px; } .pips { grid-row: 2; } .pcores { gap: 4px; } .pcard .core { width: 40px; height: 40px; padding: 8px; }
   #turnBox { grid-template-columns: 84px minmax(0, 1fr); gap: 14px; } #die { width: 84px; height: 84px; }
