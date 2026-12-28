@@ -17,7 +17,7 @@ export function fxTime(fx, { fly, id } = {}, fast = false) {
     if (f.why === 'move') {
       const n = f.from < 0 ? 1 : f.to - (f.from ?? -1), // xuất quân là một cú nhảy, dù ở cổng nào
         strike = hits(f, fx[i + 1]);
-      ms += fly ? T.fly : f.from < 0 && !strike ? T.exit : (n - (strike ? 1 : 0)) * T.hop + (strike ? T.rear + T.leap + T.freeze : 0);
+      ms += fly || f.leap ? T.fly : f.from < 0 && !strike ? T.exit : (n - (strike ? 1 : 0)) * T.hop + (strike ? T.rear + T.leap + T.freeze : 0);
     } else if (f.by === 'amsat') ms += T.sword + T.fall;
     else ms += f.why === 'kick' ? T.knocked : f.why === 'amsat' ? T.sword + T.fall : T.fall;
   });

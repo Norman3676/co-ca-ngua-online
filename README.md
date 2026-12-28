@@ -52,7 +52,7 @@ Trận nào cũng có một mùa, chọn bằng xúc xắc tứ diện tung ở 
 | Tệp | Việc |
 | --- | --- |
 | `game.js` | Luật chơi, tác dụng của lõi và cách máy chọn nước |
-| `public/cores.js` | Danh mục 24 lõi |
+| `public/cores.js` | Danh mục 25 lõi |
 | `public/board3d.js` | Bàn cờ 3D và các hiệu ứng |
 | `public/seasons3d.js` | Cây lớn và cảnh từng mùa trên bàn 3D |
 | `public/island.js`, `sky.svg`, `clouds.svg` | Đảo cỏ và nền trời |

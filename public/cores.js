@@ -20,6 +20,7 @@ export const CORES = {
   tientri: { tier: 1, name: 'Tiên tri', desc: 'Xuất ngay 2 quân.', icon: 'M2 12c5-8 15-8 20 0-5 8-15 8-20 0zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z' },
   giachet: { tier: 1, name: 'Giả chết', desc: 'Mỗi ngựa 1 lần: bị đá thì nhảy tới 6 ô, sống thêm 3 lượt, mỗi lượt đổ 2 lần. Đá được ngựa hoặc lên chuồng thì thoát chết.', icon: 'M5 11a7 7 0 1 1 14 0v4l-3 1v4H8v-4l-3-1zM8 10l3 3M11 10l-3 3M13 10l3 3M16 10l-3 3' },
   nhayrao: { tier: 1, name: 'Nhảy rào', desc: 'Ngựa của bạn nhảy qua đầu mọi ngựa khác.', icon: 'M3 16C6 4 18 4 21 16M17 13l4 3 1-5M12 21v-7M9 17h6' },
+  nhot: { tier: 1, name: 'Nhót', desc: 'Đổ ra 1 thì được chọn: đi 1 ô, hoặc nhót một phát tới ô viền màu kế tiếp. Có ngựa chắn giữa đường thì không nhót được.', icon: 'M4 20v.01M5 15C6 5 15 4 17 12M13.5 9.5l3.5 3 2.5-4M12 19a5 2.5 0 1 0 10 0a5 2.5 0 1 0-10 0' },
   lanhdia: { tier: 1, name: 'Bành trướng lãnh địa', desc: 'Dùng 1 lần: cả bàn cờ hóa thành lãnh địa của bạn trong 5 lượt. Đổ ra 1 hoặc 6 thì được xuất quân ở cổng của bất kỳ chuồng nào.', uses: 1, icon: 'M12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM12 6V2M12 22v-4M6 12H2M22 12h-4M10 4l2-2 2 2M10 20l2 2 2-2M4 10l-2 2 2 2M20 10l2 2-2 2M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4' },
   // Kim Cương
   huydiet: { tier: 2, name: 'Hủy diệt đấu trường', desc: 'Dùng 1 lần: mọi ngựa trên đường đua về chuồng, kể cả của bạn, rồi bạn xuất ngay 1 quân. Ngựa đã lên bậc thì an toàn.', uses: 1, icon: 'M12 2l2 6 6-3-3 6 6 2-6 2 2 6-6-3-3 5-1-6-7 1 5-5-5-4 7 0z' },

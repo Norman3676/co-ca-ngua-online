@@ -152,7 +152,7 @@ export async function animate(fx, count, fly, on) {
     if (f.why === 'rustle') { on.rustle?.(f); await sleep(380); continue; }
     const el = ensure(f.seat, f.horse, f.from, count);
     layerH.append(el);
-    if (f.why === 'move' && !fly) {
+    if (f.why === 'move' && !fly && !f.leap) {
       for (let p = f.from >= 0 && f.from !== null ? f.from + 1 : f.to; p <= f.to; p++) { // xuất quân: nhảy thẳng ra cổng
         placeAt(el, spot(f.seat, f.horse, p, count));
         el.classList.remove('hop');
@@ -276,12 +276,14 @@ export function clearChoices() {
 // Lãnh địa cho ra quân ở cổng chuồng khác: nói rõ cổng nào.
 export const gateName = (seat, to) => (to ? `ra quân ở cổng ${COLOR_NAMES[(seat + to / 14) % 4]}` : 'ra quân');
 
+const moveName = (seat, m) => m.from < 0 ? gateName(seat, m.to) : m.to > 55 ? `lên bậc ${m.to - 55}` : `${m.leap ? 'nhót' : 'đi'} ${m.to - m.from} ô`;
+export const moveLabel = (seat, m) => `Ngựa ${m.horse + 1}: ${moveName(seat, m)}${m.kick ? ', đá ngựa đối phương' : ''}`;
+
 // Bật các con được đi. Con có nhiều đích thì bấm vào ô đích; bấm vào ngựa là chọn đích xa nhất.
 export function setMoves(seat, moves, pick) {
   clearChoices();
   for (const m of moves) {
-    const where = m.from < 0 ? gateName(seat, m.to) : m.to > 55 ? `lên bậc ${m.to - 55}` : `đi ${m.to - m.from} ô`;
-    const label = `Ngựa ${m.horse + 1}: ${where}${m.kick ? ', đá ngựa đối phương' : ''}`;
+    const label = moveLabel(seat, m);
     const el = horses[`${seat}-${m.horse}`], far = moves.filter(x => x.horse === m.horse).every(x => x.to <= m.to);
     if (far && el) arm(el, label, () => pick(m));
     arm(ring(...spot(seat, m.horse, m.to)), label, () => pick(m));

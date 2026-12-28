@@ -26,6 +26,14 @@ test('mỗi trận đúng một mùa, bốn mùa ra đều nhau, giữ tới h�
   assert.equal(G.newGame([0, 2], { exit: '16', count: '4' }, 0).season, null);
 });
 
+test('mùa Thu: Nhót bay qua được ngựa đang núp trong đống lá', () => {
+  const at = cells => { const g = game({ k: 'thu', cells, c0: ['nhot'], h0: [5, 56, 58, 60], h2: [37, -1, -1, -1] }); G.applyRoll(g, 1); return g; };
+  assert.ok(!at(row(20, 5)).moves.some(m => m.to === 13)); // ngựa địch ở ô 9, ngoài đống lá: bị chắn
+  const g = at(row(7, 5));
+  G.applyMove(g, 0, 13);
+  assert.equal(g.horses[0][0], 13); assert.equal(g.horses[2][0], 37); // con đang núp không sao
+});
+
 test('cứ 8 vòng thì dời chỗ, mùa Xuân thì không có gì để dời', () => {
   const g = start(2), at = []; let id = 0;
   while (g.round < 50) { if (g.season.id !== id) { id = g.season.id; at.push([g.round, Math.floor(g.season.cells[0] / 14)]); } G.applyRoll(g, 2); G.pass(g); }

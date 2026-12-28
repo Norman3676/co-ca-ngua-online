@@ -68,6 +68,29 @@ test('Cửa rộng, Ghìm cương, Nhảy rào', () => {
   const c = duel({ c0: ['nhayrao'] }); G.applyRoll(c, 3); assert.deepEqual(tos(c), [6]);
 });
 
+test('Nhót: đổ 1 thì chọn đi 1 ô hoặc nhảy tới ô viền màu kế tiếp', () => {
+  const at = (p, die = 1, o = {}) => { const g = game({ c0: ['nhot'], h0: [p, 56, 58, 60], ...o }); G.applyRoll(g, die); return tos(g).filter(t => t <= G.GATE); };
+  assert.deepEqual(at(0), [1, 13]); assert.deepEqual(at(5), [6, 13]);
+  assert.deepEqual(at(13), [14, 27]); assert.deepEqual(at(20), [21, 27]); // từ ô viền này sang ô viền kế
+  assert.deepEqual(at(45), [46, 55]); // về thẳng cửa chuồng mình
+  assert.deepEqual(at(12), [13]); assert.deepEqual(at(5, 2), [7]);
+  assert.deepEqual(at(5, 1, { c0: [] }), [6]);
+});
+
+test('Nhót: có ngựa chắn giữa thì chỉ đi 1, địch đứng ở ô viền thì đá', () => {
+  const run = o => { const g = game({ c0: ['nhot'], h0: [5, 56, 58, 60], ...o }); G.applyRoll(g, 1); return g; };
+  assert.deepEqual(tos(run({ h2: [37, -1, -1, -1] })).filter(t => t <= G.GATE), [6]); // ghế 2 ở 37 là ô 9
+  assert.deepEqual(tos(run({ h0: [5, 9, 58, 60] })).filter(t => t <= G.GATE), [6, 10, 13]); // ngựa mình chắn: chỉ con đi trước nhót được
+  assert.deepEqual(tos(run({ h0: [5, 13, 58, 60] })).filter(t => t <= G.GATE), [6, 14, 27]);
+  const g = run({ h2: [41, -1, -1, -1] }); // ô 13
+  G.applyMove(g, 0, 13);
+  assert.equal(g.horses[2][0], -1); assert.equal(g.fx[0].leap, true);
+  assert.equal(g.turn, 0); assert.equal(g.phase, 'roll'); // đổ 1 vẫn được đổ tiếp
+  const walk = run({}); G.applyMove(walk, 0, 6); assert.equal(walk.fx[0].leap, undefined);
+  const split = game({ c0: ['nhot', 'danlac'], h0: [5, 56, 58, 60] }); G.applyRoll(split, 3); G.split(split);
+  assert.deepEqual(tos(split).filter(t => t <= G.GATE), [6, 7]); // số 1 do tách ra thì không nhót
+});
+
 test('Đổ lại: đúng 3 lần, kể cả khi không có nước đi', () => {
   const g = game({ c0: ['dolai'], r: 3 });
   G.applyRoll(g, 4);

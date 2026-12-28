@@ -156,7 +156,8 @@ async function playEvent({ ev, you, room: next }) {
       const dead = f.to === null || f.to === -1;
       beep(dead ? 300 : 500, dead ? 300 : 160, dead ? 'sawtooth' : 'triangle', .1, dead ? .25 : 1.4);
       const who = nameOf(f.seat);
-      if (f.why === 'clone') feed(`Phân thân của ${who} tan biến`, f.seat);
+      if (f.leap) feed(`${who} nhót một phát tới ô viền màu`, f.seat);
+      else if (f.why === 'clone') feed(`Phân thân của ${who} tan biến`, f.seat);
       else if (dead && KILLS[f.why]) feed(`Ngựa của ${who} ${KILLS[f.why]}`, f.seat);
       else if (f.why === 'saved') feed(`Ngựa của ${who} được lõi bảo vệ, chỉ lùi lại`, f.seat);
       else if (f.why === 'doom') feed(`Ngựa của ${who} thoát chết, sống thêm 3 lượt`, f.seat);

@@ -1,6 +1,6 @@
 // Bàn cờ 3D. Có cùng các hàm với board.js nên app.js dùng cái nào cũng được.
 import * as T from './vendor/three-0.188.min.js';
-import { TRACK, spot, spin, lookFrom, gateName, crowd } from './board.js';
+import { TRACK, spot, spin, lookFrom, moveLabel, crowd } from './board.js';
 import { T as TIME, hits as strikes } from './timing.js';
 import { islandGeometry } from './island.js';
 import { makeSeasons } from './seasons3d.js';
@@ -826,7 +826,7 @@ export async function start(stage, { motion = () => 2, onLost } = {}) {
       }
       const hitting = strikes(f, next);
       const goal = place(f.seat, f.horse, f.to, count), foe = hitting ? horses[`${next.seat}-${next.horse}`] : null;
-      if (f.why === 'move' && !fly) {
+      if (f.why === 'move' && !fly && !f.leap) {
         const from = f.from ?? -1;
         for (let p = from < 0 ? f.to : from + 1; p <= f.to; p++) { // xuất quân: nhảy thẳng ra cổng
           const b = place(f.seat, f.horse, p, count), end = p === f.to;
@@ -847,7 +847,7 @@ export async function start(stage, { motion = () => 2, onLost } = {}) {
         continue;
       }
       on.slide(f);
-      if (f.why === 'move') { // bay (lõi Random)
+      if (f.why === 'move') { // bay (lõi Random, Nhót)
         look(h, goal);
         const trail = setInterval(() => burst(above(h.root.position, h.lift + .3), [GOLD, 0xc9b6ff], 3, { speed: .5, up: .4, g: 1 }), 40);
         await arc(h, goal, TIME.fly - 40, 4.2, 1, inOut);
@@ -1050,8 +1050,7 @@ export async function start(stage, { motion = () => 2, onLost } = {}) {
   function setMoves(seat, moves, pick) {
     clearChoices();
     for (const m of moves) {
-      const where = m.from < 0 ? gateName(seat, m.to) : m.to > 55 ? `lên bậc ${m.to - 55}` : `đi ${m.to - m.from} ô`;
-      const label = `Ngựa ${m.horse + 1}: ${where}${m.kick ? ', đá ngựa đối phương' : ''}`, key = 'h' + m.horse;
+      const label = moveLabel(seat, m), key = 'h' + m.horse;
       const h = horses[`${seat}-${m.horse}`], far = moves.filter(x => x.horse === m.horse).every(x => x.to <= m.to), p = place(seat, m.horse, m.to);
       hit('spot', label, () => pick(m), { key, at: p, up: m.kick ? 2.1 : .6, ring: addRing(p, m.kick ? 0xff2e4c : GOLD), tip: pointer(p, m.kick ? 0xff2e4c : GOLD) });
       if (far && h) { h.can = true; hit('horse', label, () => pick(m), { key, h, ring: addRing(V(), GOLD, h.root) }); }

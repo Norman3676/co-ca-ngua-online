@@ -86,8 +86,8 @@ function emptyBack(g, seat, hi, lo) {
 }
 
 // ---------- Di chuyển, đá, chết ----------
-function put(g, seat, horse, to, why, by) {
-  g.fx.push({ seat, horse, from: g.horses[seat][horse], to, why, ...(by && { by }) });
+function put(g, seat, horse, to, why, by, leap) {
+  g.fx.push({ seat, horse, from: g.horses[seat][horse], to, why, ...(by && { by }), ...(leap && { leap }) }); // leap: nhảy một phát tới nơi
   g.horses[seat][horse] = to;
   if (!onTrack(to)) g.heat[seat][horse] = g.sleep[seat][horse] = 0;
   // Đi trúng bàn sưởi thì chui vào chăn ngủ. Lượt đang đi không tính là lượt ngủ.
@@ -162,17 +162,19 @@ function follow(g, seat, horse, steps) {
 function gen(g, seat, die, { split = false, fly = false } = {}) {
   const mine = g.horses[seat], out = [];
   let exitDone = false;
-  const land = (horse, from, to) => {
+  const land = (horse, from, to, leap = false) => {
     const cell = absCell(seat, to), there = occupants(g, cell), free = soft(g, cell);
     if ((there.some(o => o.seat === seat) && !inZone(g, 'dong', cell)) || out.some(m => m.horse === horse && m.to === to)) return false;
     const kicks = free ? [] : there; // trong đống lá và trên bàn sưởi thì không ai đá ai
-    out.push({ horse, from, to, die, kick: kicks[0] ?? null, kicks });
+    out.push({ horse, from, to, die, kick: kicks[0] ?? null, kicks, ...(leap && { leap }) });
     return true;
   };
   const steps = [die];
   if (!fly && has(g, seat, 'ghim') && die > 1) steps.push(die - 1);
   if (!fly && has(g, seat, 'capdoi') && paired(g, seat)) steps.push(die * 2);
   const jump = fly || has(g, seat, 'nhayrao');
+  const nhot = die === 1 && !fly && !split && has(g, seat, 'nhot'); // tách số ra 1 không tính là đổ được 1
+  const clear = (p, to) => { if (!jump) for (let q = p + 1; q < to; q++) if (at(g, seat, q) && !soft(g, absCell(seat, q))) return false; return true; };
 
   mine.forEach((p, h) => {
     const clone = isClone(g, h);
@@ -183,16 +185,16 @@ function gen(g, seat, die, { split = false, fly = false } = {}) {
       else if (!split && (isLucky(g, die) || ((die === 2 || die === 3) && has(g, seat, 'cuarong')))) exitDone = (g.domain?.seat === seat ? GATES : [0]).map(to => land(h, -1, to)).some(Boolean);
     } else if (p >= 0 && p < GATE) {
       if (fly) { if (!clone) land(h, p, Math.min(p + die, GATE)); return; }
-      for (const n of steps) {
-        const to = p + n;
+      const ring = p + 14 - (p + 1) % 14; // cửa chuồng kế tiếp: ô viền màu 13, 27, 41, 55
+      for (const to of [...steps.map(n => p + n), ...(nhot ? [ring] : [])]) {
+        const leap = nhot && to === ring && !steps.includes(to - p);
+        if (leap && !clear(p, to)) continue;
         if (clone && to >= GATE) { // phân thân tới cửa chuồng thì tan biến, kẻo chặn đường ngựa thật
           if (!out.some(m => m.horse === h && m.to === GATE)) out.push({ horse: h, from: p, to: GATE, die, kick: null });
           continue;
         }
         if (to > GATE) continue; // phải tới đúng cửa
-        let clear = true;
-        if (!jump) for (let q = p + 1; q < to; q++) if (at(g, seat, q) && !soft(g, absCell(seat, q))) { clear = false; break; }
-        if (clear) land(h, p, to);
+        if (clear(p, to)) land(h, p, to, leap);
       }
     } else if (fly || clone) return;
     else if (p === GATE) { // đổ mấy lên bậc đó
@@ -283,7 +285,7 @@ export function applyMove(g, horse, to) {
   if (!m) throw new Error('Nước đi không hợp lệ');
   const seat = g.turn;
   const vanish = isClone(g, horse) && m.to === GATE;
-  put(g, seat, horse, vanish ? GONE : m.to, vanish ? 'clone' : 'move');
+  put(g, seat, horse, vanish ? GONE : m.to, vanish ? 'clone' : 'move', undefined, m.leap);
   if (vanish) g.pl[seat].bonus++;
   g.pl[seat].moved = true;
   if (m.kick) {
@@ -598,7 +600,7 @@ export function viewFor(g, viewer) {
     domain: g.domain && { ...g.domain },
     links: g.links.map(l => ({ a: ref(l), b: ref({ seat: l.toSeat, horse: l.toHorse }) })),
     pl: g.pl.map(p => p && { cores: p.cores, left: p.left, bonus: p.bonus }),
-    moves: mine ? g.moves.map(x => ({ horse: x.horse, from: x.from, to: x.to, kick: !!x.kick })) : [],
+    moves: mine ? g.moves.map(x => ({ horse: x.horse, from: x.from, to: x.to, kick: !!x.kick, ...(x.leap && { leap: true }) })) : [],
     strike: mine && g.strike ? { left: g.pl[viewer].left.amsat, targets: g.strike.targets.map(ref) } : null,
     extra: g.phase === 'roll' && g.extra === 1 && g.pl[g.turn].left.song > 0,
     reroll: mine && canReroll(g), parts: mine ? splitParts(g) : null,
