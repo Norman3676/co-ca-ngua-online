@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cờ cá ngựa online</title>
+<meta name="description" content="Chơi cờ cá ngựa online 2-4 người: tạo phòng, gửi link cho bạn bè, đổ xúc xắc và đua ngựa về chuồng.">
+<meta property="og:title" content="Cờ cá ngựa online">
+<meta property="og:description" content="Vào phòng, đổ xúc xắc, đá ngựa nhau về chuồng!">
+<meta name="theme-color" content="#f490b4">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Be+Vietnam+Pro:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+<link rel="modulepreload" href="board3d.js">
+<link rel="modulepreload" href="vendor/three-0.188.min.js">
+</head>
+<body data-view="home">
+
+<main id="app">
+  <section class="boardbox" aria-label="Bàn cờ">
+    <svg id="board" viewBox="-30 -30 1560 1560" role="group" aria-label="Bàn cờ cá ngựa"></svg>
+    <div id="stage" role="group" aria-label="Bàn cờ cá ngựa 3D"></div>
+    <div id="boardTools"><button id="front" hidden>Về góc chính</button></div>
+    <div id="pick" role="dialog" aria-labelledby="pickTitle" hidden>
+      <div id="rays" aria-hidden="true"></div>
+      <h2 id="pickTitle"></h2>
+      <div id="cards"></div>
+      <div id="pickBar">
+        <button id="redraw">Đổi cả 3 thẻ</button>
+        <span id="pickTime"></span>
+        <span id="pickWait" aria-live="polite"></span>
+      </div>
+    </div>
+    <button id="peek" hidden>Xem bàn cờ</button>
+    <div id="weather" aria-hidden="true"></div>
+    <div id="banner" aria-hidden="true"></div>
+  </section>
+
+  <section id="home" class="side">
+    <h1>Cờ cá ngựa</h1>
+    <p id="homeText">Tạo phòng, gửi link cho bạn bè, rồi đua ngựa về chuồng. Chơi 2 đến 4 người, thiếu người thì thêm máy.</p>
+    <form id="nameForm">
+      <label for="name">Tên của bạn</label>
+      <input id="name" maxlength="16" autocomplete="nickname" placeholder="Ví dụ: Tí">
+      <button class="main" id="go" disabled>Tạo phòng mới</button>
+    </form>
+    <form id="codeForm">
+      <label for="code">Có mã phòng rồi?</label>
+      <div class="row">
+        <input id="code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Mã 5 ký tự">
+        <button id="goCode" disabled>Vào phòng</button>
+      </div>
+    </form>
+  </section>
+
+  <section id="room" class="side" hidden>
+    <div id="sideL">
+    <div id="sideTop">
+    <header>
+      <h2 title="Mã phòng"><span>Phòng </span><b id="roomCode"></b></h2>
+      <button id="leave" class="quiet">Rời phòng</button>
+      <div id="prefs">
+        <button id="sound" class="quiet" aria-pressed="true">Âm thanh: bật</button>
+        <button id="fx" class="quiet">Hiệu ứng: đầy đủ</button>
+        <button id="mode" class="quiet">Bàn: 3D</button>
+        <button id="showRules" class="quiet">Luật chơi</button>
+      </div>
+    </header>
+
+    <div id="lobby">
+      <div class="invite">
+        <label for="link">Gửi link này cho bạn bè</label>
+        <div class="row">
+          <input id="link" readonly>
+          <button id="copy" type="button">Chép link</button>
+        </div>
+        <p id="lanNote" hidden></p>
+      </div>
+      <ul id="seats"></ul>
+      <fieldset id="opts">
+        <legend>Kiểu chơi</legend>
+        <div class="pick" role="radiogroup" aria-label="Lõi">
+          <button type="button" role="radio" data-opt="cores" data-val="1">Có lõi kiểu TFT</button>
+          <button type="button" role="radio" data-opt="cores" data-val="0">Cổ điển, không lõi</button>
+        </div>
+        <div class="pick" role="radiogroup" aria-label="Số ngựa">
+          <button type="button" role="radio" data-opt="count" data-val="4">4 ngựa, đủ bộ</button>
+          <button type="button" role="radio" data-opt="count" data-val="2">2 ngựa, ván ngắn</button>
+        </div>
+        <div class="pick" role="radiogroup" aria-label="Cách ra quân">
+          <button type="button" role="radio" data-opt="exit" data-val="16">Ra quân bằng 1 hoặc 6</button>
+          <button type="button" role="radio" data-opt="exit" data-val="6">Ra quân chỉ bằng 6</button>
+        </div>
+        <div class="pick" role="radiogroup" aria-label="Tốc độ">
+          <button type="button" role="radio" data-opt="speed" data-val="1">Tốc độ thường</button>
+          <button type="button" role="radio" data-opt="speed" data-val="2">Tốc độ nhanh</button>
+        </div>
+      </fieldset>
+      <button class="main" id="start">Bắt đầu</button>
+    </div>
+
+    <button id="season" hidden></button>
+    <article id="pTL" class="pcard" hidden></article>
+    </div>
+
+    <div id="play" hidden>
+      <div id="turnBox">
+        <button id="die" aria-label="Đổ xúc xắc"></button>
+        <div>
+          <p id="turnText" aria-live="polite"></p>
+          <p id="hint"></p>
+          <div id="clock"><i></i></div>
+        </div>
+      </div>
+      <button id="auto" role="switch" aria-checked="false"><span>Tự đổ xúc xắc</span><i></i></button>
+      <div id="act" hidden></div>
+      <ol id="ranking" hidden></ol>
+      <div id="again" class="row" hidden>
+        <button class="main" id="rematch">Chơi ván nữa</button>
+        <button id="toLobby">Về phòng chờ</button>
+      </div>
+    </div>
+
+    <article id="pBL" class="pcard" hidden></article>
+    </div>
+
+    <div id="sideR">
+    <article id="pTR" class="pcard" hidden></article>
+    <div id="chat">
+      <div id="chatLog" aria-live="polite"></div>
+      <div id="quick"></div>
+      <form id="chatForm" class="row">
+        <input id="chatText" maxlength="200" autocomplete="off" placeholder="Nhắn cả phòng" aria-label="Tin nhắn">
+        <button>Gửi</button>
+      </form>
+    </div>
+    <article id="pBR" class="pcard" hidden></article>
+    </div>
+  </section>
+</main>
+
+<details id="rules">
+  <summary>Luật chơi</summary>
+  <ul>
+    <li><b>Ra quân:</b> đổ được 1 hoặc 6 (hoặc chỉ 6, tùy phòng) thì đưa một ngựa ra ô xuất quân và được đổ tiếp.</li>
+    <li><b>Đi ngựa:</b> đổ mấy đi bấy nhiêu ô theo chiều kim đồng hồ. Không được nhảy qua đầu ngựa khác, kể cả ngựa mình.</li>
+    <li><b>Đá ngựa:</b> đi trúng ô có ngựa đối phương thì đá nó về chuồng.</li>
+    <li><b>Lên chuồng:</b> phải tới đúng ô cửa chuồng. Từ cửa, đổ mấy lên thẳng bậc đó nếu đường trống. Đang ở bậc nào thì đổ đúng số của bậc kế tiếp mới được lên thêm một bậc.</li>
+    <li><b>Thắng:</b> 4 ngựa đứng ở bậc 3, 4, 5, 6. Ván ngắn 2 ngựa thì cần bậc 5 và 6.</li>
+    <li><b>Lõi:</b> đầu ván, vòng 8 và vòng 18, mỗi người chọn 1 trong 3 thẻ, được đổi thẻ 1 lần. Cả bàn luôn cùng một bậc. Bấm vào biểu tượng lõi của ai cũng xem được tác dụng.</li>
+    <li><b>Bàn 3D:</b> kéo ngang để xoay bàn, bấm xúc xắc giữa bàn để đổ. Máy yếu thì bấm "Bàn: 3D" để đổi sang bàn phẳng, hoặc giảm mức "Hiệu ứng".</li>
+    <li><b>Tốc độ:</b> ở mức nhanh, xúc xắc lăn và ngựa nhảy nhanh hơn, luật không đổi. Ai cũng có thể bật "Tự đổ xúc xắc" cho riêng mình; còn lõi bấm được thì nó dừng lại chờ bạn.</li>
+    <li><b>Hết giờ:</b> quá 30 giây hoặc rớt mạng thì máy đi hộ. Mở lại link là vào lại đúng ghế.</li>
+  </ul>
+  <h3>Kỳ ngộ bốn mùa</h3>
+  <p id="seasonNote">Đầu trận, xúc xắc tứ diện quyết định cả trận chơi trong mùa nào. Đỉnh nào chỉ lên trời là mùa đó. Cứ 8 vòng, bóng cây, đống lá và giường lại dời sang chỗ khác.</p>
+  <div id="allSeasons"></div>
+  <h3>Tất cả các lõi</h3>
+  <div id="allCores"></div>
+</details>
+
+<div id="toast" role="status"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

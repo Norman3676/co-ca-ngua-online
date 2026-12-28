@@ -1,0 +1,737 @@
+import * as flat from './board.js';
+import { CORES, TIERS } from './cores.js';
+import { SEASONS } from './seasons.js';
+import { T as TIME, setPace } from './timing.js';
+
+const { dieFace, COLORS, COLOR_NAMES } = flat;
+let B = flat; // bàn cờ đang dùng: phẳng, hoặc 3D khi tải xong
+const $ = id => document.getElementById(id);
+const store = (area, k, v) => { try { return v === undefined ? area.getItem(k) : v === null ? area.removeItem(k) : area.setItem(k, v); } catch { return null; } };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+// Mức hiệu ứng do người chơi chọn: 2 đầy đủ, 1 nhẹ (không rung, không phóng máy quay), 0 tắt.
+// Máy đang tắt hoạt ảnh của hệ thống thì bắt đầu ở mức nhẹ: vẫn thấy xúc xắc lăn, ngựa nhảy và đá nhau.
+let fxLevel = Number(store(localStorage, 'fx') ?? (matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 2));
+
+let ws, code = '', me = -1, room = null, chatSeen = [], retry = 0, wanted = false, lan = [], boardSeat = null;
+
+// ---------- Âm thanh ----------
+let ac, soundOn = store(localStorage, 'sound') !== 'off';
+function beep(freq, ms = 80, type = 'triangle', vol = .12, slide = 1, delay = 0) {
+  if (!soundOn || !ac || ac.state !== 'running') return;
+  const t = ac.currentTime + delay / 1000, o = ac.createOscillator(), g = ac.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, t);
+  o.frequency.exponentialRampToValueAtTime(freq * slide, t + ms / 1000);
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(.001, t + ms / 1000);
+  o.connect(g).connect(ac.destination);
+  o.start(t); o.stop(t + ms / 1000);
+}
+addEventListener('pointerdown', () => { try { ac ??= new AudioContext(); ac.resume(); } catch {} });
+const showSound = () => { $('sound').textContent = `Âm thanh: ${soundOn ? 'bật' : 'tắt'}`; $('sound').setAttribute('aria-pressed', soundOn); };
+$('sound').onclick = () => { soundOn = !soundOn; store(localStorage, 'sound', soundOn ? 'on' : 'off'); showSound(); };
+showSound();
+
+// ---------- Kết nối ----------
+const send = m => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); else toast('Đang kết nối lại, chờ chút nhé'); };
+
+function connect(first) {
+  wanted = true;
+  const sock = ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`);
+  sock.onopen = () => { retry = 0; sock.send(JSON.stringify(first)); };
+  sock.onmessage = e => { if (sock === ws) receive(JSON.parse(e.data)); };
+  sock.onclose = () => {
+    if (sock !== ws || !wanted) return;
+    if (!code && retry >= 3) { goHome(); return toast('Không kết nối được máy chủ. Bạn thử lại nhé.'); }
+    toast('Mất kết nối, đang vào lại…');
+    setTimeout(() => { if (wanted && sock === ws) connect(code ? joinMsg(code, true) : first); }, Math.min(8000, 600 * 2 ** retry++));
+  };
+}
+const myName = () => $('name').value.trim();
+function joinMsg(c, sameTab = false) {
+  const tab = store(sessionStorage, 'seat-' + c);
+  return { t: 'join', code: c, name: myName(), token: tab ?? store(localStorage, 'seat-' + c), sameTab: sameTab || !!tab };
+}
+function saveToken(c, token) {
+  if (!token) return;
+  store(sessionStorage, 'seat-' + c, token);
+  store(localStorage, 'seat-' + c, token);
+}
+
+function receive(m) {
+  if (m.t === 'joined') {
+    code = m.code; lan = m.lan ?? [];
+    saveToken(code, m.token);
+    if (location.hash.slice(1) !== code) history.replaceState(null, '', '#' + code);
+    $('chatLog').replaceChildren();
+    m.chat.forEach(addChat);
+  } else if (m.t === 'token') saveToken(m.code, m.token);
+  else if (m.t === 'state') { queue.push(m); drain(); }
+  else if (m.t === 'chat') { addChat(m.m); if (m.m.seat !== me) beep(660, 60, 'sine', .07); }
+  else if (m.t === 'error') toast(m.msg);
+  else if (m.t === 'bye' || m.t === 'gone') { if (m.t === 'gone') forget(); goHome(); toast(m.msg); }
+}
+function forget() { store(sessionStorage, 'seat-' + code, null); store(localStorage, 'seat-' + code, null); }
+function goHome() {
+  wanted = false; ws?.close(); ws = null;
+  code = ''; room = null; me = -1; queue.length = 0;
+  history.replaceState(null, '', location.pathname);
+  showHome();
+}
+
+// ---------- Hàng đợi hoạt ảnh: phát lần lượt từng sự kiện ----------
+const queue = [];
+let busy = false;
+async function drain() {
+  if (busy) return;
+  busy = true;
+  while (queue.length) {
+    const m = queue.shift();
+    const skip = document.hidden || queue.length > 4 || !room?.game;
+    try {
+      if (m.ev?.type === 'start' && !document.hidden && queue.length <= 4) await openMatch(m);
+      else if (m.ev && !skip) await playEvent(m);
+    } catch (e) { console.error(e); }
+    if (!wanted) break;
+    room = m.room; me = m.you;
+    room.end = performance.now() + (room.left ?? 0);
+    render();
+  }
+  busy = false;
+}
+
+const KILLS = { kick: 'bị đá về chuồng', huydiet: 'bị hủy diệt, về chuồng', heat: 'say nắng, về chuồng', amsat: 'bị ám sát', link: 'chết theo liên kết', expire: 'hết hơi, về chuồng' };
+let rustled; // cả ván có thể xào xạc hàng trăm lần: chỉ giữ một dòng mới nhất để không trôi mất tin nhắn
+async function playEvent({ ev, you, room: next }) {
+  const g = next.game;
+  clearTimeout(autoTimer);
+  setPace(next.opts.speed === '2');
+  B.clearChoices();
+  $('die').classList.remove('ready');
+  if (ev.type === 'start') B.resetHorses();
+  if (ev.id && ev.type !== 'move') feed(`${nameOf(ev.seat)} dùng ${CORES[ev.id].name}${ev.id === 'xoaybai' ? ` với ${nameOf(ev.target)}` : ''}`, ev.seat);
+  if (ev.type === 'roll') {
+    const d = $('die');
+    d.style.setProperty('--c', COLORS[ev.seat]);
+    let landed = !B.throwDice;
+    const face = g.slip ?? ev.dice; // bị trượt thì vẫn thấy số ban đầu trước đã
+    const thrown = B.throwDice?.(face, ev.seat, { bounce: n => beep(260 - n * 30, 70, 'square', .13 / n, .6) }).then(() => { landed = true; });
+    if (fxLevel) {
+      d.classList.add('rolling');
+      for (let i = 0; i < (thrown ? 40 : TIME.roll < 1000 ? 5 : 8) && !(thrown && landed); i++) { showDice(ev.dice.map((n, k) => 1 + (n + k + i * 2 + (i >> 1)) % 6)); beep(170 + Math.random() * 120, 35, 'square', .03); await sleep(75); }
+      await thrown;
+      d.classList.remove('rolling');
+    }
+    showDice(face);
+    beep(320, 90, 'triangle', .14);
+    if (g.slip) {
+      await sleep(200);
+      feed(`${nameOf(ev.seat)} đổ ${g.slip.join(' và ')} nhưng sàn trơn, còn ${ev.dice.join(' và ')}`, ev.seat);
+      beep(700, 420, 'sine', .12, .3);
+      await Promise.all([B.slipDice?.(ev.dice), sleep(TIME.slip - 300)]);
+      showDice(ev.dice);
+    }
+    await sleep(TIME.rest);
+  }
+  if (ev.id && ev.type !== 'move') announce(ev.seat, ev.id);
+  if (ev.picks) {
+    await showPicks(ev.picks);
+    for (const [seat, id] of ev.picks) {
+      feed(`${nameOf(seat)} chọn lõi ${CORES[id].name}`, seat);
+      B.cheer?.(seat, CORES[id].tier);
+      if (id === 'phanthan') B.resetHorses(seat);
+    }
+  }
+  if (ev.id === 'lanhdia') {
+    [98, 73, 55].forEach((f, i) => beep(f, 900, 'sawtooth', .13, .7, i * 180));
+    beep(196, 1500, 'sine', .14, 4, 420);
+    await B.expand(ev.seat);
+  }
+  if (ev.id === 'xoaybai') { beep(300, 300, 'sine', .12, 2); if (ev.seat === me || ev.target === me) toast(`Bạn đổi màu cờ, giờ cầm quân ${COLOR_NAMES[you]}`); await sleep(600); }
+  await B.animate(g.fx, g.count, ev.fly, {
+    rustle: f => { rustled?.remove(); rustled = feed(`Có tiếng xào xạc trong đống lá: ngựa của ${nameOf(f.seat)}`, f.seat); for (let i = 0; i < 5; i++) beep(900 + Math.random() * 1400, 60, 'sawtooth', .025, .6, i * 80); },
+    hit: () => { beep(150, 260, 'sawtooth', .22, .3); beep(70, 320, 'square', .16, .5); beep(900, 90, 'square', .06, .4); },
+    hop: p => beep(430 + p * 4, 60, 'triangle', .1, 1.25),
+    slide: f => {
+      const dead = f.to === null || f.to === -1;
+      beep(dead ? 300 : 500, dead ? 300 : 160, dead ? 'sawtooth' : 'triangle', .1, dead ? .25 : 1.4);
+      const who = nameOf(f.seat);
+      if (f.why === 'clone') feed(`Phân thân của ${who} tan biến`, f.seat);
+      else if (dead && KILLS[f.why]) feed(`Ngựa của ${who} ${KILLS[f.why]}`, f.seat);
+      else if (f.why === 'saved') feed(`Ngựa của ${who} được lõi bảo vệ, chỉ lùi lại`, f.seat);
+      else if (f.why === 'doom') feed(`Ngựa của ${who} thoát chết, sống thêm 3 lượt`, f.seat);
+      else if (['afk', 'vongua', 'huydiet'].includes(f.why)) feed(`${who} được xuất 1 quân nhờ ${CORES[f.why].name}`, f.seat);
+    },
+  });
+  if (g.season && g.season.id !== room.game?.season?.id) await turnSeason(g.season, true);
+  const won = g.rank.slice(room.game?.rank.length ?? 0);
+  won.forEach(seat => B.win?.(seat));
+  if (won.length) [523, 659, 784, 1047].forEach((f, i) => beep(f, 220, 'triangle', .16, 1, i * 130));
+}
+function showDice(list) {
+  const d = $('die');
+  d.classList.toggle('two', list.length === 2);
+  d.innerHTML = list.map(n => (n > 6 ? `<b>${+n}</b>` : dieFace(n))).join('');
+}
+
+// ---------- Hiển thị ----------
+const nameOf = s => room?.players[s]?.name ?? COLOR_NAMES[s];
+const show = (id, on) => { $(id).hidden = !on; };
+
+function render() {
+  const g = room.game, isHost = room.host === me && me >= 0;
+  setPace(room.opts.speed === '2');
+  const entering = !!g && document.body.dataset.view !== 'play';
+  document.body.dataset.view = g ? 'play' : 'lobby';
+  if (entering) { scrollTo(0, 0); $('rules').open = false; B.intro?.(); }
+  show('home', false); show('room', true); renderPick(g?.offer); show('lobby', !g); show('play', !!g);
+  $('roomCode').textContent = room.code;
+  if (boardSeat !== me) { B.drawBoard($('board'), me); boardSeat = me; }
+  B.setNames(room.players.map(p => p?.name), g && !g.over ? g.turn : -1);
+  B.placeHorses(g ? g.horses : room.players.map(p => p && Array(+room.opts.count).fill(-1)), +room.opts.count);
+  B.clearChoices();
+  if (g) B.decorate(g, me);
+  renderPlayers(g);
+  renderSeason(g);
+  g ? renderPlay(g, isHost) : renderLobby(isHost);
+}
+
+function renderLobby(isHost) {
+  B.setDice?.(null); B.season(null); setWeather('');
+  const local = lan.length > 0;
+  $('link').value = `${local ? lan[0] : location.origin}/#${room.code}`;
+  show('lanNote', local);
+  $('lanNote').textContent = 'Link này dùng cho bạn bè chung Wi-Fi với bạn. Để chơi qua Internet, xem README.md.';
+
+  $('seats').replaceChildren(...room.players.map((p, s) => {
+    const li = document.createElement('li');
+    li.dataset.s = s;
+    li.style.setProperty('--c', COLORS[s]);
+    const who = document.createElement('span');
+    who.className = 'seatname';
+    who.textContent = p ? p.name : COLOR_NAMES[s];
+    const note = document.createElement('small');
+    note.textContent = !p ? 'Còn trống' : [s === me && 'Bạn', s === room.host && 'Chủ phòng', p.bot && 'Máy', !p.online && 'Đang vắng', p.wins && `Thắng ${p.wins}`].filter(Boolean).join(', ');
+    who.append(note);
+    const btns = document.createElement('div');
+    const add = (text, fn) => { const b = document.createElement('button'); b.textContent = text; b.onclick = fn; btns.append(b); };
+    if (!p) {
+      li.className = 'empty';
+      add('Ngồi đây', () => send({ t: 'sit', seat: s }));
+      if (isHost) add('Thêm máy', () => send({ t: 'bot', seat: s }));
+    } else if (isHost && s !== me) add(p.bot ? 'Bỏ máy' : 'Mời ra', () => send({ t: 'remove', seat: s }));
+    li.append(who, btns);
+    return li;
+  }));
+  document.querySelectorAll('[data-opt]').forEach(b => {
+    b.setAttribute('aria-checked', room.opts[b.dataset.opt] === b.dataset.val);
+    b.disabled = !isHost;
+  });
+  const n = room.players.filter(Boolean).length;
+  $('start').disabled = !isHost || n < 2;
+  $('start').textContent = !isHost ? 'Chờ chủ phòng bắt đầu' : n < 2 ? 'Cần ít nhất 2 người' : `Bắt đầu với ${n} người`;
+}
+
+let clockTimer;
+function renderPlay(g, isHost) {
+  const left = room.left && Math.max(1, room.end - performance.now());
+  const mine = !g.over && g.turn === me, die = $('die'), who = nameOf(g.turn);
+  $('turnBox').style.setProperty('--c', COLORS[g.turn]);
+  die.style.setProperty('--c', COLORS[g.turn]);
+  showDice(g.dice ?? [6]);
+  if (g.dice) B.setDice?.(g.dice);
+  const canRoll = mine && g.phase === 'roll';
+  die.disabled = !canRoll;
+  die.classList.toggle('ready', canRoll);
+  show('turnBox', !g.over);
+
+  const p = room.players[g.turn], got = g.dice?.join(' và ');
+  $('turnText').textContent = g.phase === 'pick' ? 'Đang chọn lõi' : mine ? 'Tới lượt bạn' : `Lượt của ${who}`;
+  $('hint').textContent = g.phase === 'pick' ? `Lượt chọn ${g.offer.no} trên 3`
+    : g.phase === 'pass' ? `Đổ được ${got}, không có nước đi`
+    : g.phase === 'strike' ? (mine ? 'Vừa áp sát địch. Hạ luôn không?' : 'Đang tính ám sát')
+    : mine ? (canRoll ? (g.extra ? 'Bấm xúc xắc để đổ thêm 1 viên' : g.pl[me].bonus ? `Bấm xúc xắc để đổ, còn thêm ${g.pl[me].bonus} lần` : 'Bấm xúc xắc để đổ')
+      : g.split ? `Còn đi ${g.split.join(' và ')}`
+      : g.moves.length > 1 ? `Đổ được ${got}, chọn ngựa hoặc ô đích` : g.moves.length ? `Đổ được ${got}` : `Đổ được ${got}, không đi được`)
+    : !p?.online ? 'Đang vắng, máy sẽ đi hộ'
+    : g.phase === 'move' ? `Đổ được ${got}, đang chọn ngựa` : me < 0 ? 'Bạn đang xem ván này' : 'Đang đổ xúc xắc';
+  const auto = g.moves.length === 1 && !g.reroll && !g.parts;
+  if (mine && g.phase === 'move' && !auto) B.setMoves(me, g.moves, m => act({ t: 'move', horse: m.horse, to: m.to }));
+  if (canRoll) B.armDie?.(roll);
+  renderActions(g, mine);
+  renderAuto(g, canRoll);
+  if (canRoll) beep(880, 90, 'sine', .08);
+
+  const bar = $('clock').firstElementChild;
+  clearInterval(clockTimer);
+  show('clock', !g.over);
+  const end = room.end;
+  const tick = () => { $('pickTime').textContent = `${Math.max(0, Math.ceil((end - performance.now()) / 1000))} giây`; bar.style.width = left ? `${Math.min(100, Math.max(0, (end - performance.now()) / room.total * 100))}%` : '0'; };
+  tick();
+  if (left && !g.over) clockTimer = setInterval(tick, 250);
+
+  show('ranking', g.rank.length > 0);
+  $('ranking').replaceChildren(...g.rank.map((s, i) => {
+    const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('span');
+    li.dataset.s = s;
+    li.style.setProperty('--c', COLORS[s]);
+    a.textContent = `${['Nhất', 'Nhì', 'Ba', 'Tư'][i]}: ${nameOf(s)}`;
+    b.textContent = s === me ? 'Bạn' : '';
+    li.append(a, b);
+    return li;
+  }));
+  show('again', g.over && isHost);
+}
+
+// ---------- Kỳ ngộ bốn mùa ----------
+const seasonIcon = k => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${SEASONS[k].icon}"/></svg>`;
+const seasonTip = s => SEASONS[s.k].tip.replace('{n}', s.heat);
+const MOVED = { ha: 'Mặt trời ngả, bóng cây dời sang chỗ khác', thu: 'Gió cuốn lá vàng sang chỗ khác', dong: 'Giường được kê sang chỗ khác' };
+function renderSeason(g) {
+  const s = g?.season, box = $('season');
+  show('season', !!s && !g.over);
+  setWeather(s?.k ?? '');
+  if (!s) return;
+  const x = SEASONS[s.k];
+  box.className = 's-' + s.k;
+  box.innerHTML = `${seasonIcon(s.k)}<b>${x.name}</b><span>${seasonTip(s)}</span>${s.left ? `<em>Dời <i>chỗ </i>sau ${+s.left} vòng</em>` : ''}`;
+  box.onclick = () => toast(`${x.name}: ${x.rule}`, 8000);
+}
+// Vào trận: bàn cờ còn trống mùa, xúc xắc tứ diện rơi xuống chọn mùa cho cả trận, rồi mới tới lượt chọn lõi.
+async function openMatch(m) {
+  const g = m.room.game;
+  room = { ...m.room, end: 0, left: 0, game: { ...g, season: null, offer: null, phase: 'wait' } }; me = m.you;
+  render();
+  if (!g.season) return;
+  $('turnText').textContent = 'Vào trận'; $('hint').textContent = 'Xúc xắc tứ diện chọn mùa';
+  const on = { bounce: n => { beep(300 - n * 40, 110, 'square', .16 / n, .5); beep(900, 40, 'triangle', .05 / n); }, land: () => [523, 784, 1047].forEach((f, i) => beep(f, 380, 'triangle', .13, 1, i * 90)) };
+  await Promise.all([fxLevel && B.throwSeason ? B.throwSeason(g.season.k, on) : flatD4(g.season.k, on), sleep(TIME.d4 - 200)]);
+  await turnSeason(g.season);
+}
+// Bàn phẳng: tam giác lật qua bốn mùa, chậm dần rồi dừng.
+async function flatD4(k, on) {
+  const all = Object.keys(SEASONS), d = document.createElement('div'), n = fxLevel ? 13 : 0;
+  d.className = 'd4';
+  const face = (x, i) => { d.style.setProperty('--f', SEASONS[x].color); d.style.setProperty('--turn', `${i * 120}deg`); d.innerHTML = `<svg viewBox="0 0 120 108"><path d="M60 5L115 102H5Z"/></svg>${seasonIcon(x)}`; };
+  $('banner').replaceChildren(d);
+  for (let i = 0; i < n; i++) { face(all[(all.indexOf(k) + n - i) % 4], i); on.bounce(1 + i / 3); await sleep(60 + i * i * 1.3); }
+  face(k, n); d.classList.add('done'); on.land();
+  await sleep(1200);
+  d.remove();
+}
+async function turnSeason(s, moved) {
+  const x = SEASONS[s.k];
+  if (moved) { feed(MOVED[s.k]); beep(330, 500, 'sine', .09, 1.6); return B.season(s); }
+  feed(`Trận này là ${x.name}: ${seasonTip(s)}`);
+  [523, 659, 784, 988].forEach((f, i) => beep(s.k === 'dong' ? f * 1.5 : s.k === 'thu' ? f * .75 : f, 700, 'sine', .1, 1, i * 160));
+  setWeather(s.k);
+  if (fxLevel) {
+    const d = document.createElement('div');
+    d.className = 'arrive s-' + s.k;
+    d.innerHTML = `${seasonIcon(s.k)}<b>${x.name}</b><i>${x.nick}</i><span>${seasonTip(s)}</span>`;
+    $('banner').replaceChildren(d);
+    setTimeout(() => d.remove(), 3000);
+  }
+  await Promise.all([B.season(s), sleep(TIME.season - 150)]);
+}
+// Cánh hoa, nắng, lá, tuyết: bay bằng CSS nên không bắt bàn cờ 3D phải vẽ lại liên tục.
+let weather = null;
+function setWeather(k) {
+  const key = k + fxLevel;
+  if (key === weather) return;
+  weather = key;
+  document.body.dataset.season = k;
+  const n = !k || !fxLevel ? 0 : { xuan: 26, ha: 14, thu: 24, dong: 46 }[k] / (fxLevel === 2 ? 1 : 2);
+  const many = (tag, count, css) => Array.from({ length: count }, () => { const e = document.createElement(tag); e.style.cssText = css(); return e; }), rnd = (a, b) => a + Math.random() * (b - a);
+  const wet = k !== 'xuan' || !fxLevel ? [] : [ // mưa lất phất: hạt mưa rơi xiên và gợn nước loang trên bàn
+    ...many('u', fxLevel === 2 ? 130 : 85, () => `left:${rnd(-4, 108)}%;--d:${rnd(.75, 1.5)}s;--w:${-rnd(0, 2)}s;--h:${rnd(18, 38)}px;--o:${rnd(.55, .95)}`),
+    ...many('s', fxLevel === 2 ? 30 : 18, () => `left:${rnd(8, 90)}%;top:${rnd(14, 90)}%;--d:${rnd(1.1, 2)}s;--w:${-rnd(0, 2)}s;--s:${rnd(.6, 1.3)}`)];
+  $('weather').replaceChildren(...wet, ...Array.from({ length: n }, () => {
+    const i = document.createElement('i'), q = (a, b) => a + Math.random() * (b - a);
+    i.style.cssText = `left:${q(-8, 100)}%;--d:${q(7, 15)}s;--w:${-q(0, 15)}s;--x:${q(20, 160)}px;--s:${q(.55, 1.25)};--r:${q(200, 900)}deg;--o:${q(.55, 1)}`;
+    return i;
+  }));
+}
+$('allSeasons').innerHTML = Object.entries(SEASONS).map(([k, x]) => `<p class="s-${k}"><span>${seasonIcon(k)}</span><span><b>${x.name}, ${x.nick.toLowerCase()}:</b> ${x.rule}</span></p>`).join('');
+
+// ---------- Lõi ----------
+const icon = id => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${CORES[id].icon}"/></svg>`;
+const act = m => { B.clearChoices(); $('act').hidden = true; send(m); };
+function button(html, fn, cls = '') {
+  const b = document.createElement('button');
+  b.innerHTML = html; b.onclick = fn; b.className = cls;
+  return b;
+}
+
+// Tự đổ: tới lượt thì xúc xắc tự lăn. Còn lõi bấm được thì dừng lại cho người chơi quyết định.
+let autoRoll = store(localStorage, 'auto') === 'on', autoTimer;
+function renderAuto(g, canRoll) {
+  clearTimeout(autoTimer);
+  show('auto', me >= 0 && !g.over);
+  $('auto').setAttribute('aria-checked', autoRoll);
+  if (!autoRoll || !canRoll) return;
+  if (g.uses.some(u => u.ready)) { $('hint').textContent = 'Dùng lõi hay đổ xúc xắc?'; return; }
+  autoTimer = setTimeout(roll, TIME.roll < 1000 ? 250 : 500);
+}
+$('auto').onclick = () => {
+  autoRoll = !autoRoll;
+  store(localStorage, 'auto', autoRoll ? 'on' : 'off');
+  if (room?.game) renderAuto(room.game, !$('die').disabled);
+  if (autoRoll) toast('Tới lượt bạn là xúc xắc tự lăn, bạn chỉ cần chọn ngựa');
+};
+
+// Các nút của lượt mình: đổ lại, tách số, bỏ lượt, dùng lõi.
+function renderActions(g, mine) {
+  const box = $('act'), list = [];
+  if (g.strike) {
+    const kill = t => act({ t: 'strike', ...t }), many = g.strike.targets.length > 1;
+    B.chooseHorse(g.strike.targets, 'Ám sát ngựa này', kill);
+    for (const t of g.strike.targets) {
+      const b = button(`${icon('amsat')}<span></span>`, () => kill(t), 'use t1');
+      b.lastElementChild.textContent = `Ám sát ngựa ${nameOf(t.seat)}${many ? ` số ${t.horse + 1}` : ''}`;
+      list.push(b);
+    }
+    list.push(button(`Để dành (còn ${+g.strike.left})`, () => act({ t: 'strike' })));
+  }
+  if (mine && g.phase === 'move') {
+    if (g.parts) list.push(button(`Tách ${g.parts.join(' + ')}`, () => act({ t: 'split' })));
+    if (g.reroll) list.push(button(`Đổ lại (còn ${+g.pl[me].left.dolai})`, () => act({ t: 'reroll' })));
+    if (!g.moves.length) list.push(button('Bỏ lượt', () => act({ t: 'skip' })));
+  }
+  for (const u of g.uses) {
+    const b = button(`${icon(u.id)}${CORES[u.id].name}${u.left > 1 ? ` (còn ${+u.left})` : ''}`, () => useCore(g, u), 'use t' + CORES[u.id].tier);
+    b.disabled = !u.ready;
+    b.title = CORES[u.id].desc;
+    list.push(b);
+  }
+  box.replaceChildren(...list);
+  box.hidden = !list.length;
+}
+
+function useCore(g, u) {
+  const box = $('act'), id = u.id;
+  const back = button('Thôi', () => { B.clearChoices(); renderActions(g, true); if (!$('die').disabled) B.armDie?.(roll); });
+  const step = (text, ...btns) => { const p = document.createElement('p'); p.textContent = text; box.replaceChildren(p, ...btns, back); };
+  if (id === 'than') step('Chọn số bạn muốn', ...[1, 2, 3, 4, 5, 6].map(n => { const b = button(dieFace(n), () => act({ t: 'use', id, n }), 'num'); b.setAttribute('aria-label', `Số ${n}`); return b; }));
+  else if (id === 'random' || id === 'lanhdia') act({ t: 'use', id });
+  else if (id === 'huydiet') step('Mọi ngựa trên đường đua sẽ về chuồng, kể cả của bạn.', button('Hủy diệt', () => act({ t: 'use', id }), 'main'));
+  else if (id === 'xoaybai') step('Đổi màu cờ với ai?', ...u.players.map(s => { const b = button('', () => act({ t: 'use', id, seat: s }), 'foe'); b.textContent = nameOf(s); b.style.setProperty('--c', COLORS[s]); return b; }));
+  else if (id === 'amsat') { step('Bấm vào ngựa địch muốn hạ'); B.chooseHorse(u.targets, 'Hạ ngựa này', t => act({ t: 'use', id, ...t })); }
+  else if (id === 'lienket') {
+    step('Bấm vào ngựa địch muốn nối');
+    B.chooseHorse(u.targets, 'Nối với ngựa địch này', t => {
+      step('Giờ bấm vào ngựa của bạn');
+      B.chooseHorse(u.mine.map(horse => ({ seat: me, horse })), 'Nối bằng ngựa này', m => act({ t: 'use', id, ...t, mine: m.horse }));
+    });
+  }
+}
+
+const tell = (id, who = '') => toast(`${who}${CORES[id].name}: ${CORES[id].desc}`, 6000);
+// Bốn thẻ người chơi ở bốn góc, nằm cạnh đúng chuồng của họ: mình luôn ở góc dưới bên trái.
+const CORNERS = ['pBL', 'pTL', 'pTR', 'pBR'];
+let coresSeen = 0;
+function renderPlayers(g) {
+  const total = g ? Math.max(0, ...g.pl.map(p => p?.cores.length ?? 0)) : 0, fresh = total > coresSeen;
+  coresSeen = total;
+  CORNERS.forEach((id, k) => {
+    const s = (Math.max(me, 0) + k) % 4, p = room.players[s], box = $(id);
+    show(id, !!g && !!p);
+    if (!g || !p) return;
+    const place = g.rank.indexOf(s), home = g.horses[s]?.filter(x => x > 55).length ?? 0;
+    box.style.setProperty('--c', COLORS[s]);
+    box.dataset.s = s;
+    box.classList.toggle('now', !g.over && g.turn === s && g.phase !== 'pick');
+    const head = document.createElement('div'), name = document.createElement('b'), note = document.createElement('small'), pips = document.createElement('span');
+    head.className = 'phead';
+    name.textContent = p.name;
+    note.textContent = place >= 0 ? ['Về nhất', 'Về nhì', 'Về ba', 'Về tư'][place] : [s === me && 'Bạn', p.bot && 'Máy', !p.online && !p.bot && 'Đang vắng'].filter(Boolean).join(', ');
+    pips.className = 'pips';
+    pips.title = `${home} trên ${g.count} ngựa đã lên chuồng`;
+    pips.setAttribute('role', 'img'); pips.setAttribute('aria-label', pips.title);
+    pips.innerHTML = Array.from({ length: g.count }, (_, i) => `<i${i < home ? ' class="on"' : ''}></i>`).join('');
+    head.append(name, note, pips);
+    if (g.domain?.seat === s) { const e = document.createElement('em'); e.textContent = `Lãnh địa còn ${g.domain.n} lượt`; head.append(e); }
+    const cores = document.createElement('div');
+    cores.className = 'pcores';
+    if (g.useCores) for (let i = 0; i < 3; i++) {
+      const c = g.pl[s]?.cores[i];
+      if (!c) { const e = document.createElement('span'); e.className = 'core slot'; cores.append(e); continue; }
+      const left = g.pl[s].left[c], b = button(icon(c) + (left !== undefined ? `<i>${+left}</i>` : ''), () => tell(c), `core t${CORES[c].tier}${left === 0 ? ' spent' : ''}${fresh && i === total - 1 ? ' new' : ''}`);
+      b.title = `${CORES[c].name}: ${CORES[c].desc}`;
+      b.setAttribute('aria-label', b.title);
+      cores.append(b);
+    }
+    box.replaceChildren(head, ...(g.useCores ? [cores] : []));
+  });
+}
+
+let offerKey = '', peeking = false;
+function renderPick(o) {
+  const on = !!o?.cards && !o.chosen;
+  if (!on) peeking = false;
+  show('pick', !!o && !peeking);
+  show('peek', on);
+  $('peek').textContent = peeking ? 'Quay lại chọn lõi' : 'Xem bàn cờ';
+  if (!o) { offerKey = ''; return; }
+  $('pickTitle').textContent = on ? `Chọn 1 lõi ${TIERS[o.tier]}` : o.chosen ? `Bạn đã chọn ${CORES[o.chosen].name}` : 'Mọi người đang chọn lõi';
+  $('pickWait').textContent = o.waiting.length ? `Còn chờ ${o.waiting.map(s => (s === me ? 'bạn' : nameOf(s))).join(', ')}` : '';
+  show('redraw', on); show('pickTime', on);
+  $('redraw').disabled = o.redrawn;
+  $('redraw').textContent = o.redrawn ? 'Đã đổi thẻ' : 'Đổi cả 3 thẻ';
+  $('pick').className = 't' + o.tier;
+  const key = `${o.no}|${on}|${o.cards}`;
+  if (key === offerKey) return; // người khác vừa chọn: giữ nguyên thẻ, không mất tiêu điểm bàn phím
+  const again = on && offerKey.startsWith(`${o.no}|true|`);
+  offerKey = key;
+  if (o.chosen) {
+    const mine = cardOf(o.chosen);
+    if (mine) return void winCard(mine);
+    const only = card(o.chosen, 0);
+    only.disabled = true; only.classList.add('won', 'alone');
+    return $('cards').replaceChildren(only);
+  }
+  dealCards(on ? o.cards : [], o.tier, again);
+}
+
+// ---------- Thẻ lõi ----------
+const KNIGHT = '<svg class="knight" viewBox="0 0 42 46" aria-hidden="true"><path d="M12 38C12 31 17 29 17 24C13 25 10 28 7 26C4 24 5 21 7 18C9 14 11 11 14 8L14 2L20 6C29 7 34 16 32 27C32 32 30 35 30 38Z"/><rect x="7" y="37" width="28" height="8" rx="4"/></svg>';
+const gem = id => `<span class="gem t${CORES[id].tier}"><span class="cut">${icon(id)}</span></span>`;
+const face = html => `<span class="flip"><span class="front"><span class="in">${html}</span></span><span class="back"><span class="in">${KNIGHT}</span></span></span>`;
+const cardOf = id => $('cards').querySelector(`.card[data-id="${id}"]`);
+function card(id, i) {
+  const b = button(face(`${gem(id)}<b>${CORES[id].name}</b><span class="desc">${CORES[id].desc}</span>`), () => {
+    for (const x of $('cards').children) x.disabled = true;
+    b.classList.add('chosen');
+    send({ t: 'pick', id });
+  }, `card t${CORES[id].tier}`);
+  b.dataset.id = id;
+  b.style.setProperty('--i', i);
+  return b;
+}
+
+// Ba lá bay lên úp mặt rồi lật từng lá. Đổi thẻ thì chỉ lật lại cho nhanh.
+const TUNE = [[392, 494, 587], [523, 659, 784], [659, 880, 1175]];
+let dealTimer, lockTimer;
+function dealCards(ids, tier, again) {
+  const box = $('cards');
+  box.replaceChildren(...ids.map(card));
+  if (!ids.length) return;
+  const wait = again ? 0 : 480; // lật bắt đầu sau khi thẻ bay tới nơi
+  box.style.setProperty('--wait', wait + 'ms');
+  box.classList.toggle('again', again);
+  box.classList.add('dealing');
+  box.classList.toggle('locked', fxLevel > 0); // khóa bấm nhầm khi thẻ còn đang bay
+  clearTimeout(dealTimer); clearTimeout(lockTimer);
+  lockTimer = setTimeout(() => box.classList.remove('locked'), wait + 650);
+  dealTimer = setTimeout(() => box.classList.remove('dealing'), wait + 2000);
+  ids.forEach((_, i) => {
+    if (!again) beep(240 + i * 40, 130, 'sine', .07, 2.2, i * 110);
+    beep(TUNE[tier][i], 320, tier === 2 ? 'sine' : 'triangle', .13, 1, wait + 200 + i * 170);
+    if (tier === 2) beep(TUNE[tier][i] * 2, 420, 'sine', .05, 1, wait + 270 + i * 170);
+  });
+}
+
+// Lá được chọn bay vào giữa và tỏa sáng, các lá còn lại rơi mất.
+function winCard(el) {
+  if (el.classList.contains('won')) return sleep(0);
+  const box = $('cards'), a = box.getBoundingClientRect(), b = el.getBoundingClientRect(), tier = +el.className.match(/t(\d)/)[1];
+  clearTimeout(dealTimer);
+  box.classList.remove('dealing', 'locked');
+  el.style.setProperty('--dx', `${a.x + a.width / 2 - b.x - b.width / 2}px`);
+  el.style.setProperty('--dy', `${a.y + a.height / 2 - b.y - b.height / 2}px`);
+  for (const x of box.children) { x.disabled = true; x.classList.add(x === el ? 'won' : 'lost'); }
+  TUNE[tier].forEach((f, i) => beep(f, 520, 'triangle', .13, 1, i * 70));
+  beep(TUNE[tier][0] * 2, 700, 'sine', .1, 1, 260);
+  setTimeout(() => sparkle(el, tier), 330);
+  return sleep(TIME.win);
+}
+
+// Hạt sáng bắn ra quanh thẻ.
+const DUST = [['#ffffff', '#cfdcf2', '#9fb0cc'], ['#fff3b8', '#ffcb45', '#ff9d2e'], ['#ffffff', '#7fe3ff', '#b79bff', '#ff9fe0']];
+function sparkle(el, tier) {
+  if (!fxLevel || !el.isConnected) return;
+  const host = $('rays'), h = host.getBoundingClientRect(), r = el.getBoundingClientRect(), n = fxLevel === 2 ? 44 : 22;
+  for (let i = 0; i < n; i++) {
+    const p = document.createElement('i'), ang = Math.random() * Math.PI * 2, far = 1.1 + Math.random() * .9, size = 6 + Math.random() * 12;
+    const x = r.x - h.x + r.width / 2 + Math.cos(ang) * r.width * .4, y = r.y - h.y + r.height / 2 + Math.sin(ang) * r.height * .4;
+    p.style.cssText = `left:${x}px;top:${y}px;width:${size}px;height:${size}px;background:${DUST[tier][i % DUST[tier].length]}`;
+    host.append(p);
+    p.animate([{ transform: 'translate(-50%,-50%) rotate(45deg) scale(1)', opacity: 1 },
+      { transform: `translate(${Math.cos(ang) * r.width * .5 * far}px,${Math.sin(ang) * r.height * .45 * far}px) rotate(${180 + Math.random() * 270}deg) scale(0)`, opacity: .9 }],
+    { duration: 700 + Math.random() * 600, easing: 'cubic-bezier(.1,.7,.3,1)' }).onfinish = () => p.remove();
+  }
+}
+
+// Mọi người chọn xong: cả bàn cùng lật lõi của mình.
+async function showPicks(picks) {
+  const mine = picks.find(([seat]) => seat === me), el = mine && cardOf(mine[1]), tier = CORES[picks[0][1]].tier;
+  peeking = false;
+  show('pick', true); show('peek', false); show('redraw', false); show('pickTime', false);
+  $('pick').className = 't' + tier;
+  $('pickWait').textContent = '';
+  if (el && !el.classList.contains('won')) { $('pickTitle').textContent = `Bạn đã chọn ${CORES[mine[1]].name}`; await winCard(el); }
+  const box = $('cards');
+  $('pickTitle').textContent = `Lõi ${TIERS[tier]} của cả bàn`;
+  box.replaceChildren(...picks.map(([seat, id], i) => {
+    const d = document.createElement('div'), who = document.createElement('span');
+    d.className = `card mini t${CORES[id].tier}`;
+    d.style.setProperty('--i', i);
+    d.innerHTML = face(`${gem(id)}<b>${CORES[id].name}</b>`);
+    who.className = 'who'; who.textContent = seat === me ? 'Bạn' : nameOf(seat); who.style.setProperty('--c', COLORS[seat]); who.dataset.s = seat;
+    d.append(who);
+    return d;
+  }));
+  box.dataset.n = picks.length;
+  box.style.setProperty('--wait', '180ms');
+  box.classList.remove('again', 'locked');
+  box.classList.add('dealing');
+  picks.forEach((_, i) => beep(TUNE[tier][i % 3] * (i > 2 ? 2 : 1), 260, 'triangle', .11, 1, 380 + i * 170));
+  await sleep(TIME.reveal - 300);
+  box.classList.add('leaving');
+  await sleep(300);
+  box.classList.remove('dealing', 'leaving');
+  delete box.dataset.n;
+  box.replaceChildren();
+  offerKey = '';
+  show('pick', false);
+}
+
+// Bành trướng lãnh địa: dải chữ lớn mang màu của đội vắt ngang bàn cờ.
+function shout(seat, text) {
+  const d = document.createElement('div'), who = document.createElement('small'), name = document.createElement('b');
+  d.className = 'shout'; d.dataset.s = seat; d.style.setProperty('--c', COLORS[seat]);
+  who.textContent = seat === me ? 'Bạn' : nameOf(seat); name.textContent = text;
+  d.append(who, name);
+  $('banner').replaceChildren(d);
+  setTimeout(() => d.remove(), 2200);
+}
+
+// Có người dùng lõi: tấm thẻ nhỏ lướt qua phía trên bàn cờ, không chặn ván.
+function announce(seat, id) {
+  if (!fxLevel) return;
+  if (id === 'lanhdia') return shout(seat, CORES[id].name);
+  const d = document.createElement('div'), who = document.createElement('small'), name = document.createElement('b');
+  d.className = 'used t' + CORES[id].tier;
+  who.textContent = seat === me ? 'Bạn dùng' : `${nameOf(seat)} dùng`; name.textContent = CORES[id].name;
+  d.innerHTML = gem(id);
+  const text = document.createElement('span'); text.append(who, name); d.append(text);
+  $('banner').replaceChildren(d);
+  setTimeout(() => d.remove(), 1700);
+}
+$('peek').onclick = () => { peeking = !peeking; renderPick(room?.game?.offer); };
+$('redraw').onclick = () => send({ t: 'redraw' });
+$('allCores').replaceChildren(...TIERS.map((name, t) => {
+  const box = document.createElement('div');
+  box.innerHTML = `<h4>${name}</h4>` + Object.entries(CORES).filter(([, c]) => c.tier === t).map(([id, c]) => `<p><span class="core t${t}">${icon(id)}</span><span><b>${c.name}:</b> ${c.desc}</span></p>`).join('');
+  return box;
+}));
+
+function addChat({ name, text, seat }) {
+  const p = document.createElement('p'), b = document.createElement('b');
+  b.textContent = name + ': ';
+  if (seat >= 0) b.style.setProperty('--c', COLORS[seat]);
+  p.append(b, text);
+  logLine(p);
+}
+function feed(text, seat) { const p = document.createElement('p'); p.className = 'ev'; p.textContent = text; if (seat >= 0) p.style.setProperty('--c', COLORS[seat]); logLine(p); return p; }
+function logLine(p) {
+  const log = $('chatLog');
+  log.append(p);
+  while (log.children.length > 80) log.firstChild.remove();
+  log.scrollTop = log.scrollHeight;
+}
+
+let toastTimer;
+function toast(text, ms = 3500) {
+  $('toast').textContent = text;
+  $('toast').classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $('toast').classList.remove('on'), ms);
+}
+
+// ---------- Trang đầu ----------
+const hashCode = () => { const h = location.hash.slice(1).toUpperCase(); return /^[A-Z0-9]{5}$/.test(h) ? h : ''; };
+function showHome() {
+  const invited = hashCode();
+  document.body.dataset.view = 'home';
+  show('home', true); show('room', false); show('codeForm', !invited);
+  $('homeText').textContent = invited ? `Bạn được mời vào phòng ${invited}. Nhập tên rồi vào chơi thôi.`
+    : 'Tạo phòng, gửi link cho bạn bè, rồi đua ngựa về chuồng. Chơi 2 đến 4 người, thiếu người thì thêm máy.';
+  $('go').textContent = invited ? `Vào phòng ${invited}` : 'Tạo phòng mới';
+  renderPick(null); setWeather('');
+  B.drawBoard($('board'), 0); boardSeat = null;
+  B.placeHorses([[20, 59, -1, 3], [-1, 9, 57, -1], [-1, -1, 23, 60], [58, -1, 11, 36]]);
+}
+const enter = msg => { store(localStorage, 'name', myName()); connect(msg); };
+$('nameForm').onsubmit = e => {
+  e.preventDefault();
+  if (!myName()) { $('name').focus(); return toast('Bạn nhập tên trước nhé'); }
+  const c = hashCode();
+  enter(c ? joinMsg(c) : { t: 'create', name: myName() });
+};
+$('codeForm').onsubmit = e => {
+  e.preventDefault();
+  const c = $('code').value.trim().toUpperCase();
+  if (c.length !== 5) { $('code').focus(); return toast('Mã phòng gồm 5 ký tự'); }
+  if (!myName()) { $('name').focus(); return toast('Bạn nhập tên trước nhé'); }
+  enter(joinMsg(c));
+};
+addEventListener('hashchange', () => { const c = hashCode(); if (c && c !== code) location.reload(); });
+
+// ---------- Nút trong phòng ----------
+$('copy').onclick = async () => {
+  const link = $('link');
+  try { await navigator.clipboard.writeText(link.value); } catch { link.select(); document.execCommand('copy'); }
+  toast('Đã chép link, gửi cho bạn bè đi');
+};
+$('leave').onclick = () => {
+  const b = $('leave');
+  if (room?.game && !room.game.over && me >= 0 && !b.dataset.sure) { // hỏi lại khi đang giữa ván
+    b.dataset.sure = 1; b.textContent = 'Bấm lần nữa để rời';
+    return setTimeout(() => { delete b.dataset.sure; b.textContent = 'Rời phòng'; }, 3000);
+  }
+  send({ t: 'leave' }); forget(); goHome();
+};
+document.querySelectorAll('[data-opt]').forEach(b => { b.onclick = () => send({ t: 'opts', [b.dataset.opt]: b.dataset.val }); });
+$('start').onclick = $('rematch').onclick = () => send({ t: 'start' });
+$('toLobby').onclick = () => send({ t: 'lobby' });
+const roll = () => { if ($('die').disabled) return; $('die').disabled = true; send({ t: 'roll' }); };
+$('die').onclick = roll;
+addEventListener('keydown', e => { if (e.key === ' ' && !e.target.closest('input,button,summary,a')) { e.preventDefault(); roll(); } });
+$('chatForm').onsubmit = e => { e.preventDefault(); const t = $('chatText'); if (t.value.trim()) send({ t: 'chat', text: t.value }); t.value = ''; };
+$('quick').append(...['Đá nè!', 'Nhanh lên bạn ơi', 'Trời ơi xui quá', 'Tha cho tui đi', 'Hên ghê'].map(t => {
+  const b = document.createElement('button');
+  b.textContent = t; b.onclick = () => send({ t: 'chat', text: t });
+  return b;
+}));
+
+// ---------- Bàn 3D ----------
+// Trang mở ra với bàn phẳng, rồi đổi sang 3D khi thư viện tải xong. Máy không chạy được 3D thì giữ bàn phẳng.
+let solid;
+async function useBoard(deep) {
+  if (deep) {
+    try { solid ??= await (await import('./board3d.js')).start($('stage'), { motion: () => fxLevel, onLost: () => { solid = null; useBoard(false); } }); B = solid; }
+    catch (e) { console.warn('Không mở được bàn 3D:', e); show('mode', false); deep = false; }
+  }
+  if (!deep) { B.clearChoices(); B = flat; }
+  document.body.dataset.board = deep ? '3d' : '2d';
+  $('mode').textContent = `Bàn: ${deep ? '3D' : '2D'}`;
+  show('front', false);
+  boardSeat = null;
+  if (room) { if (!busy) render(); } else showHome();
+}
+$('mode').onclick = () => { const deep = document.body.dataset.board !== '3d'; store(localStorage, 'board', deep ? '3d' : '2d'); useBoard(deep); };
+const showFx = () => { document.body.dataset.fx = fxLevel; $('fx').textContent = `Hiệu ứng: ${['tắt', 'nhẹ', 'đầy đủ'][fxLevel]}`; };
+$('fx').onclick = () => { fxLevel = (fxLevel + 1) % 3; store(localStorage, 'fx', String(fxLevel)); showFx(); setWeather(document.body.dataset.season ?? ''); };
+showFx();
+$('showRules').onclick = () => { $('rules').open = true; $('rules').scrollIntoView({ behavior: fxLevel ? 'smooth' : 'auto' }); };
+$('front').onclick = () => solid?.resetView();
+$('stage').addEventListener('viewchange', e => show('front', e.detail));
+
+$('name').value = store(localStorage, 'name') ?? '';
+showHome();
+useBoard(store(localStorage, 'board') !== '2d');
+$('go').disabled = $('goCode').disabled = false; // khóa sẵn trong HTML để không bấm trước khi trang tải xong
+// Đang ngồi trong phòng này rồi (tải lại trang, mở lại link): vào thẳng.
+const again = hashCode();
+if (again && (store(sessionStorage, 'seat-' + again) || store(localStorage, 'seat-' + again))) connect(joinMsg(again));

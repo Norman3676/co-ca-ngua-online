@@ -1,0 +1,11 @@
+# Cấu hình để đưa game lên Render (https://render.com): New > Blueprint > chọn repo này.
+# Chỉ chạy một bản máy chủ, vì các phòng nằm trong bộ nhớ.
+services:
+  - type: web
+    name: co-ca-ngua-online
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /healthz

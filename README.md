@@ -1,1 +1,65 @@
-# co-ca-ngua-online
+# Cờ cá ngựa online
+
+2 đến 4 người chơi trên trình duyệt (máy tính hoặc điện thoại), không cần tài khoản. Cần Node.js 20 trở lên.
+
+## Chơi với bạn bè
+
+### Qua Internet, nhanh nhất
+
+1. Cài công cụ tạo link của Cloudflare (một lần duy nhất):
+
+   ```powershell
+   winget install --id Cloudflare.cloudflared
+   ```
+
+2. Bấm đúp `choi-online.bat`. Cửa sổ sẽ hiện một link dạng `https://….trycloudflare.com`.
+3. Mở link đó, tạo phòng, bấm **Chép link** và gửi cho bạn bè.
+
+Máy bạn phải bật trong lúc chơi, và mỗi lần chạy lại sẽ có link mới. Ai có link đều vào được trang game.
+
+### Cùng Wi-Fi
+
+```powershell
+npm start
+```
+
+Mở `http://localhost:3000`, tạo phòng rồi gửi link trong phòng. Nếu Windows hỏi về tường lửa, chọn cho phép mạng riêng (Private).
+
+### Link cố định, không cần bật máy
+
+Đưa thư mục này lên một dịch vụ chạy được Node.js và WebSocket (ví dụ Render, Railway, Fly.io):
+
+- Lệnh cài: `npm install`
+- Lệnh chạy: `npm start`
+- Cổng lấy từ biến môi trường `PORT`; địa chỉ kiểm tra sức khỏe là `/healthz`
+
+Với Render, file `render.yaml` đã khai báo sẵn những mục trên: đưa mã nguồn lên GitHub, rồi trên Render chọn **New > Blueprint** và chọn repo. Gói miễn phí sẽ ngủ sau 15 phút không có ai chơi, lần mở kế tiếp phải chờ khoảng một phút.
+
+Chỉ chạy **một** bản máy chủ, vì các phòng nằm trong bộ nhớ. Khởi động lại máy chủ là mất các ván đang chơi.
+
+## Lõi
+
+Chủ phòng bật hoặc tắt lõi ở phòng chờ. Mỗi người chọn 1 trong 3 thẻ ở đầu ván, vòng 8 và vòng 18. Danh sách đầy đủ nằm trong mục **Luật chơi** ở cuối trang game.
+
+Tên, mô tả, bậc và số lần dùng của lõi sửa ở `public/cores.js`; tác dụng nằm trong `game.js`.
+
+## Kỳ ngộ bốn mùa
+
+Trận nào cũng có một mùa, chọn bằng xúc xắc tứ diện tung ở đầu trận. Các con số (tỉ lệ trượt, số lượt chịu nắng, số lượt ngủ...) nằm ở `SEASON` trong `game.js`; tên và lời giải thích ở `public/seasons.js`.
+
+## Mã nguồn
+
+| Tệp | Việc |
+| --- | --- |
+| `game.js` | Luật chơi, tác dụng của lõi và cách máy chọn nước |
+| `public/cores.js` | Danh mục 24 lõi |
+| `public/board3d.js` | Bàn cờ 3D và các hiệu ứng |
+| `public/seasons3d.js` | Cây lớn và cảnh từng mùa trên bàn 3D |
+| `public/island.js`, `sky.svg`, `clouds.svg` | Đảo cỏ và nền trời |
+| `public/timing.js` | Thời lượng hoạt ảnh, máy chủ và trang web dùng chung |
+| `public/board.js` | Bàn phẳng, dùng khi máy không chạy được 3D |
+| `public/vendor/` | Thư viện three.js 0.188 (giấy phép MIT), đã rút gọn |
+| `server.js` | Phòng, lượt, xúc xắc, trò chuyện |
+| `online.js` | Chạy máy chủ kèm link Internet tạm thời |
+| `public/` | Giao diện |
+| `test/` | Kiểm thử, chạy bằng `npm test` |

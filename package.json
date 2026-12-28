@@ -1,0 +1,18 @@
+{
+  "name": "co-ca-ngua-online",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Cờ cá ngựa online 2-4 người",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "online": "node online.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "ws": "^8.23.4"
+  }
+}
