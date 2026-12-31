@@ -34,6 +34,15 @@
       </div>
     </div>
     <button id="peek" hidden>Xem bàn cờ</button>
+    <div id="quiz" role="dialog" aria-labelledby="quizTitle" hidden>
+      <div>
+        <p id="quizTitle"></p>
+        <h2 id="quizText"></h2>
+        <div id="quizList"></div>
+        <div id="quizClock"><i></i></div>
+        <p id="quizNote" aria-live="polite"></p>
+      </div>
+    </div>
     <div id="weather" aria-hidden="true"></div>
     <div id="banner" aria-hidden="true"></div>
   </section>
@@ -89,6 +98,23 @@
           <button type="button" role="radio" data-opt="cores" data-val="1">Có lõi, vật phẩm và biến cố</button>
           <button type="button" role="radio" data-opt="cores" data-val="0">Cổ điển, không lõi</button>
         </div>
+        <div class="pick quizOpt" role="radiogroup" aria-label="Câu hỏi đố vui">
+          <button type="button" role="radio" data-opt="quiz" data-val="1">Có câu hỏi đố vui</button>
+          <button type="button" role="radio" data-opt="quiz" data-val="0">Không câu hỏi</button>
+        </div>
+        <div class="pick five quizOpt topicOpt" role="radiogroup" aria-label="Chủ đề câu hỏi">
+          <button type="button" role="radio" data-opt="topic" data-val="all">Trộn tất cả</button>
+          <button type="button" role="radio" data-opt="topic" data-val="kt">Kiến thức chung</button>
+          <button type="button" role="radio" data-opt="topic" data-val="tinh">Tính nhanh</button>
+          <button type="button" role="radio" data-opt="topic" data-val="anh">Tiếng Anh</button>
+          <button type="button" role="radio" data-opt="topic" data-val="rieng">Bộ của mình</button>
+        </div>
+        <div id="ownBox" hidden>
+          <label for="ownText">Mỗi dòng một câu: câu hỏi | đáp án đúng | các đáp án sai. Chép thẳng từ bảng tính cũng được.</label>
+          <textarea id="ownText" rows="5" spellcheck="false" maxlength="40000" placeholder="Thủ đô nước Pháp? | Paris | Rome | Berlin | Madrid"></textarea>
+          <div class="row"><button type="button" id="ownSave">Dùng bộ câu hỏi này</button></div>
+        </div>
+        <p id="ownNote" hidden></p>
         <div class="pick" role="radiogroup" aria-label="Số ngựa">
           <button type="button" role="radio" data-opt="count" data-val="4">4 ngựa, đủ bộ</button>
           <button type="button" role="radio" data-opt="count" data-val="2">2 ngựa, ván ngắn</button>
@@ -166,6 +192,7 @@
     <li><b>Vật phẩm:</b> từ vòng 2, vật phẩm rơi xuống đường đua. Dừng đúng ô thì nhặt được, đi ngang qua thì không. Biểu tượng món đồ hiện trên thẻ của bạn, tới lúc dùng được thì có nút bấm.</li>
     <li><b>Biến cố:</b> vòng 11 có biến cố đầu tiên, sau đó cứ 8 vòng một lần. Ô bên cạnh tên mùa cho biết còn mấy vòng nữa thì tới.</li>
     <li><b>Bàn 3D:</b> kéo ngang để xoay bàn, bấm xúc xắc giữa bàn để đổ. Máy yếu thì bấm "Bàn: 3D" để đổi sang bàn phẳng, hoặc giảm mức "Hiệu ứng".</li>
+    <li><b>Câu hỏi:</b> cứ 5 vòng đố cả bàn một câu trong 15 giây: đúng được 1 vật phẩm, đúng nhanh nhất được 2. Dừng đúng ô có dấu hỏi thì chọn câu dễ hoặc câu khó. Kẹt ở cửa chuồng, không có nước đi thì được trả lời một câu, đúng thì ngựa lên chuồng; mỗi người cách 3 vòng mới được hỏi lại. Chủ phòng chọn chủ đề, hoặc dán bộ câu hỏi của mình ở phòng chờ.</li>
     <li><b>Góc nhìn ngựa:</b> trên bàn 3D, bấm nút "Góc nhìn" (hoặc phím V) để ngồi lên lưng ngựa hay nhìn bằng mắt ngựa của mình. Tới lúc chọn nước thì tự lùi ra toàn bàn, tắt được bằng nút bên cạnh. Kéo ngang để ngó quanh.</li>
     <li><b>Tốc độ:</b> ở mức nhanh, xúc xắc lăn và ngựa nhảy nhanh hơn, luật không đổi. Ai cũng có thể bật "Tự đổ xúc xắc" cho riêng mình; còn lõi bấm được thì nó dừng lại chờ bạn.</li>
     <li><b>Đàm thoại:</b> bấm "Vào đàm thoại" rồi cho phép dùng micro để nói chuyện với cả phòng. Bấm tên ai đó để tắt tiếng họ ở máy bạn. Âm thanh truyền thẳng giữa mọi người, không ghi lại.</li>

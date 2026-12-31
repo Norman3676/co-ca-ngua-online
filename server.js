@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import * as G from './game.js';
 import { T, times, fxTime } from './public/timing.js';
+import { TOPICS, parseOwn } from './questions.js';
 
 const PORT = Number(process.env.PORT ?? 3000);
 const PACE = Number(process.env.PACE ?? 1); // <1 để phần tự động chạy nhanh khi kiểm thử
@@ -33,6 +34,8 @@ const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public')
 const TURN_MS = 30_000;       // thời gian nghĩ của người chơi
 const STRIKE_MS = 12_000;     // thời gian quyết định Ám sát ngay khi áp sát
 const PICK_MS = 45_000;       // thời gian chọn lõi
+const QUIZ_MS = 15_000;       // thời gian trả lời câu hỏi
+const LEVEL_MS = 10_000;      // thời gian chọn câu dễ hay câu khó
 const AWAY_MS = 6_000;        // người chơi rớt mạng: máy đi hộ sau từng này
 const LOBBY_KEEP_MS = 180_000; // giữ ghế ở phòng chờ khi khách tạm thoát ra
 const ROOM_KEEP_MS = 30 * 60_000; // giữ phòng khi không còn ai
@@ -80,10 +83,11 @@ const send = (ws, msg) => { if (ws.readyState === 1) ws.send(JSON.stringify(msg)
 class Room {
   constructor(code) {
     this.code = code;
+    this.own = []; // bộ câu hỏi chủ phòng dán vào
     this.seats = [null, null, null, null]; // {token, name, bot, ws, wins, goneTimer}
     this.watchers = new Set();
     this.host = null; // token của chủ phòng
-    this.opts = { exit: '16', count: '4', cores: '1', speed: '1', seasons: '1' }; // seasons luôn bật: trận nào cũng có bốn mùa luân phiên
+    this.opts = { exit: '16', count: '4', cores: '1', speed: '1', seasons: '1', quiz: '1', topic: 'all' }; // seasons luôn bật: trận nào cũng có bốn mùa luân phiên
     this.game = null;
     this.chat = [];
     this.timer = null;
@@ -107,13 +111,14 @@ class Room {
     return {
       code: this.code,
       opts: this.opts,
+      own: this.own.length,
       host: this.hostSeat(),
       watchers: this.watchers.size,
       ask: this.ask && { seats: [0, 1, 2, 3].filter(s => this.ask.wait.has(this.seats[s])), left: Math.max(0, this.ask.until - Date.now()) },
       players: this.seats.map(p => p && { name: p.name, bot: p.bot, online: p.bot || !!p.ws, wins: p.wins }),
       game: g && G.viewFor(g, seat),
       left: this.deadline ? Math.max(0, this.deadline - Date.now()) : 0,
-      total: g?.phase === 'pick' ? PICK_MS : g?.phase === 'strike' ? STRIKE_MS : TURN_MS,
+      total: g?.phase === 'quiz' ? (g.quiz.ask.stage === 'level' ? LEVEL_MS : QUIZ_MS) : g?.phase === 'pick' ? PICK_MS : g?.phase === 'strike' ? STRIKE_MS : TURN_MS,
     };
   }
 
@@ -147,6 +152,11 @@ class Room {
       if (this.offer !== g.offer || this.pickUntil < Date.now()) { this.offer = g.offer; this.pickUntil = Date.now() + busy + PICK_MS; }
       this.deadline = this.pickUntil;
       wait = this.pickUntil - Date.now() - busy;
+    } else if (g.phase === 'quiz') {
+      const a = g.quiz.ask, key = `${a.no}|${a.stage}`;
+      if (this.quizKey !== key) { this.quizKey = key; this.quizFrom = Date.now() + busy; } // người khác vừa trả lời thì đồng hồ vẫn chạy tiếp
+      if (this.answering().length) { this.deadline = this.quizFrom + (a.stage === 'level' ? LEVEL_MS : QUIZ_MS); wait = Math.max(0, this.deadline - Date.now() - busy); }
+      else wait = a.kind === 'all' ? 600 : a.stage === 'level' ? 1200 : 3500; // máy trả lời: đủ lâu để mọi người đọc câu hỏi
     } else if (g.phase === 'pass') wait = this.fast ? 400 : 700;
     else if (g.phase === 'move' && g.moves.length === 1 && !G.canReroll(g) && !G.splitParts(g)) wait = this.fast ? 200 : 450;
     else if (p.bot) wait = this.fast ? 300 : 600;
@@ -160,6 +170,13 @@ class Room {
       // Lỗi ở một phòng không được làm sập các phòng khác.
       try { this.auto(); } catch (e) { console.error(`Phòng ${this.code}:`, e); }
     }, (busy + wait) * (this.deadline ? 1 : PACE));
+  }
+
+  // Những người đang online còn phải trả lời. Hết người thì chấm luôn: máy trả lời lúc chấm, ai vắng mặt thì bỏ trống.
+  answering() { return G.quizPending(this.game).filter(s => this.seats[s].ws); }
+  closeQuiz() {
+    const a = this.game.quiz.ask;
+    this.commit({ type: 'quiz', quiz: G.closeQuiz(this.game, a.seats.filter(s => this.seats[s].bot)) }, T.quiz);
   }
 
   // Máy chọn lõi ngay; người vắng mặt thì chờ những người đang online chọn xong.
@@ -196,6 +213,12 @@ class Room {
       for (const s of G.pending(g)) picks = G.autoPick(g, s);
       return this.commit({ type: 'cores', picks }, T.win + T.reveal + 150);
     }
+    if (g.phase === 'quiz') {
+      const a = g.quiz.ask, s = a.seats[0];
+      if (a.stage === 'answer') return this.closeQuiz();
+      G.quizLevel(g, s, this.seats[s].bot && Math.random() < .5); // hết giờ mà chưa chọn thì cho câu dễ
+      return this.commit({ type: 'level' });
+    }
     const seat = g.turn, fly = g.fly;
     const [type, id] = G.autoStep(g, this.seats[seat].bot).split(':');
     if (type === 'use') this.afterUse(seat, id, g.turn);
@@ -222,7 +245,7 @@ class Room {
     // Người đi đầu luân phiên qua từng ván.
     const first = active.find(s => s > this.lastFirst) ?? active[0];
     this.lastFirst = first;
-    this.game = G.newGame(active, { ...this.opts, road: this.opts.cores }, first); // chơi cổ điển thì không có vật phẩm và biến cố
+    this.game = G.newGame(active, { ...this.opts, road: this.opts.cores, quiz: this.opts.cores === '1' ? this.opts.quiz : '0', own: this.own }, first); // chơi cổ điển thì không có vật phẩm, biến cố và câu hỏi
     this.commit({ type: 'start' }, 300 + T.d4 + T.season); // tung xúc xắc tứ diện rồi mùa mới tới
   }
 
@@ -309,7 +332,7 @@ class Room {
         if (this.game.phase === 'pick') {
           const picks = this.sockets().length ? this.settlePicks() : null;
           if (picks) return this.commit({ type: 'cores', picks }, T.win + T.reveal + 150);
-        } else if (this.game.turn === seat) this.arm();
+        } else if (this.game.turn === seat || this.game.phase === 'quiz') this.arm();
       } else if (left) this.seats[seat] = null;
       else p.goneTimer = setTimeout(() => {
         if (!p.ws && !this.playing() && this.seats[seat] === p) { this.seats[seat] = null; this.push(); }
@@ -390,6 +413,15 @@ const actions = {
     if (['2', '4'].includes(m.count)) room.opts.count = m.count;
     if (['0', '1'].includes(m.cores)) room.opts.cores = m.cores;
     if (['1', '2'].includes(m.speed)) room.opts.speed = m.speed;
+    if (['0', '1'].includes(m.quiz)) room.opts.quiz = m.quiz;
+    if (TOPICS.includes(m.topic)) room.opts.topic = m.topic;
+    room.push();
+  },
+  questions(room, ws, m) { // chủ phòng dán bộ câu hỏi của mình
+    lobbyOnly(room); hostOnly(room, ws);
+    const list = parseOwn(typeof m.text === 'string' ? m.text : '');
+    if (!list.length && String(m.text ?? '').trim()) throw new Error('Chưa đọc được câu nào. Mỗi dòng viết: câu hỏi | đáp án đúng | đáp án sai');
+    room.own = list;
     room.push();
   },
   start(room, ws) {
@@ -451,6 +483,16 @@ const actions = {
     if (m.id === 'than' || m.id === 'random') room.afterStep('roll', seat, m.id);
     else room.afterUse(seat, m.id, m.seat);
   },
+  level(room, ws, m) {
+    if (!room.playing() || ws.seat < 0) return;
+    G.quizLevel(room.game, ws.seat, m.hard === true);
+    room.commit({ type: 'level' });
+  },
+  answer(room, ws, m) {
+    if (!room.playing() || ws.seat < 0) return;
+    const done = G.quizAnswer(room.game, ws.seat, m.i, Math.max(0, Date.now() - room.quizFrom));
+    if (done || !room.answering().length) room.closeQuiz(); else room.push();
+  },
   pick(room, ws, m) {
     if (!room.playing() || ws.seat < 0) return;
     const picks = G.pick(room.game, ws.seat, m.id) ?? room.settlePicks();
@@ -487,7 +529,7 @@ function lanUrls() {
     .map(a => `http://${a.address}:${server.address().port}`);
 }
 
-const wss = new WebSocketServer({ server, maxPayload: 16384 });
+const wss = new WebSocketServer({ server, maxPayload: 65536 });
 wss.on('connection', (ws, req) => {
   ws.alive = true;
   ws.room = null;

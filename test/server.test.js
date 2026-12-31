@@ -48,6 +48,12 @@ function autoplay(c) {
   c.onState = m => {
     const g = m.t === 'state' && m.room.game;
     if (!g || g.over || m.you < 0) return;
+    if (g.ask) {
+      const key = `${g.ask.no}|${g.ask.stage}`;
+      if (!g.ask.waiting.includes(m.you) || c.asked === key) return;
+      c.asked = key; c.kinds?.add(g.ask.kind);
+      return c.send(g.ask.stage === 'level' ? { t: 'level', hard: g.ask.no % 2 === 0 } : { t: 'answer', i: g.ask.no % g.ask.vi.a.length });
+    }
     if (g.offer) { if (g.offer.cards && !g.offer.chosen && c.picked !== g.offer.no) c.picked = g.offer.no, c.send({ t: 'pick', id: g.offer.cards[0] }); return; }
     if (g.turn !== m.you) return;
     if (g.phase === 'roll') {
@@ -208,6 +214,23 @@ test('link mời của phòng đã đóng: mở lại đúng mã, người sau v
   await c.ask({ t: 'join', code: 'QQ9QQ', name: 'x' }, m => m.t === 'gone');
   await d.ask({ t: 'join', code: '<b>', name: 'x', open: true }, m => m.t === 'gone');
   for (const x of [a, b, c, d]) x.ws.close();
+});
+
+test('câu hỏi: bộ riêng của chủ phòng, chọn chủ đề, đáp án không bao giờ gửi trước cho người chơi', async () => {
+  const { all: [a, b] } = await room(2);
+  await a.ask({ t: 'opts', quiz: '1', topic: 'rieng', count: '2' }, m => isState(m) && m.room.opts.topic === 'rieng');
+  await a.ask({ t: 'questions', text: 'không đúng dạng' }, isErr);
+  await b.ask({ t: 'questions', text: 'x | y | z' }, isErr); // khách không đổi được
+  assert.equal((await a.ask({ t: 'questions', text: 'Một? | ĐÚNG | SAI A | SAI B\nHai? | ĐÚNG | SAI C' }, m => isState(m) && m.room.own)).room.own, 2);
+  for (const c of [a, b]) { c.used = new Set(); c.kinds = new Set(); }
+  const over = [a, b].map(c => c.until(m => isState(m) && m.room.game?.over, 40000));
+  autoplay(a); autoplay(b); a.send({ t: 'start' }); await Promise.all(over);
+  const asks = a.log.filter(m => m.t === 'state' && m.room.game?.ask?.vi).map(m => m.room.game.ask), done = a.log.filter(m => m.ev?.quiz).map(m => m.ev.quiz);
+  assert.ok(asks.length && done.length);
+  assert.ok(asks.every(x => ['Một?', 'Hai?'].includes(x.vi.q) && !('ok' in x))); assert.ok(done.every(r => r.q.vi.a[r.q.ok] === 'ĐÚNG'));
+  assert.equal((await fetch(`http://localhost:${base}/questions.js`)).status, 404);
+  assert.equal((await fetch(`http://localhost:${base}/..%2fquestions.js`)).status, 404);
+  for (const c of [a, b]) c.ws.close();
 });
 
 test('phòng không tồn tại và đường dẫn lạ', async () => {

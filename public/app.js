@@ -213,6 +213,7 @@ async function playEvent({ ev, you, room: next }) {
   if (ev.id === 'xoaybai') { beep(300, 300, 'sine', .12, 2); if (ev.seat === me || ev.target === me) toast(tr('Bạn đổi màu cờ, giờ cầm quân {0}', COLOR_NAMES[you])); await sleep(600); }
   const mine = g.fx.find(f => f.seat === me && f.why === 'move'); // cưỡi luôn con vừa đi
   if (mine) { mount = mine.horse; saddleUp(); }
+  if (ev.quiz) await showAnswer(ev.quiz);
   await B.animate(g.fx, g.count, ev.fly, {
     rustle: f => { rustled?.remove(); rustled = feed(tr('Có tiếng xào xạc trong đống lá: ngựa của {0}', nameOf(f.seat)), f.seat); for (let i = 0; i < 5; i++) beep(900 + Math.random() * 1400, 60, 'sawtooth', .025, .6, i * 80); },
     hit: () => { beep(150, 260, 'sawtooth', .22, .3); beep(70, 320, 'square', .16, .5); beep(900, 90, 'square', .06, .4); },
@@ -229,6 +230,8 @@ async function playEvent({ ev, you, room: next }) {
       else if (f.why === 'saved') feed(tr('Ngựa của {0} được lõi bảo vệ, chỉ lùi lại', who), f.seat);
       else if (f.why === 'doom') feed(tr('Ngựa của {0} thoát chết, sống thêm 3 lượt', who), f.seat);
       else if (f.why === 'cong') feed(tr('Ngựa của {0} chui qua cổng dịch chuyển', who), f.seat);
+      else if (f.why === 'lui') feed(tr('Trả lời sai câu khó, ngựa của {0} lùi lại', who), f.seat);
+      else if (f.why === 'quiz') feed(tr('Trả lời đúng, ngựa của {0} lên chuồng', who), f.seat);
       else if (f.why === 'da') feed(tr('Đá lăn đẩy lùi ngựa của {0}', who), f.seat);
       else if (f.why === 'tuva') feed(tr('{0} được xuất 1 quân nhờ {1}', who, ITEMS.tuva.name), f.seat);
       else if (['afk', 'vongua', 'huydiet'].includes(f.why)) feed(tr('{0} được xuất 1 quân nhờ {1}', who, CORES[f.why].name), f.seat);
@@ -243,6 +246,7 @@ async function playEvent({ ev, you, room: next }) {
 function tellRoad(f, list) {
   const up = (...hz) => hz.forEach((x, i) => beep(x, 260, 'triangle', .13, 1, i * 85));
   if (f.why === 'drop') { list.slice(0, 6).forEach((_, i) => beep(900 - i * 40, 260, 'sine', .06, .45, i * 55)); beep(180, 120, 'triangle', .12, .5, 420); }
+  else if (f.why === 'loot' && f.k === 'hoi') { feed(tr('{0} vào ô câu hỏi', nameOf(f.seat)), f.seat); up(523, 784); }
   else if (f.why === 'loot') {
     const names = f.got.map(k => ITEMS[k].name), who = nameOf(f.seat);
     feed(tr(f.k === 'ruong' ? '{0} mở rương được {1}' : f.k ? '{0} nhặt được {1}' : '{0} được thưởng {1}', who, names.join(', ')), f.seat);
@@ -292,7 +296,7 @@ function render() {
   const entering = !!g && document.body.dataset.view !== 'play';
   document.body.dataset.view = g ? 'play' : 'lobby';
   if (entering) { scrollTo(0, 0); $('rules').open = false; B.intro?.(); }
-  renderAsk(room.ask);
+  renderAsk(room.ask); renderQuiz(g);
   show('home', false); show('room', true); renderPick(g?.offer); show('lobby', !g); show('play', !!g);
   $('roomCode').textContent = room.code;
   if (boardSeat !== me) { B.drawBoard($('board'), me); boardSeat = me; }
@@ -335,6 +339,10 @@ function renderLobby(isHost) {
     li.append(who, btns);
     return li;
   }));
+  const quizOn = room.opts.cores === '1', own = quizOn && room.opts.quiz === '1' && room.opts.topic === 'rieng';
+  document.querySelectorAll('.quizOpt').forEach(e => { e.hidden = !quizOn || (e.classList.contains('topicOpt') && room.opts.quiz !== '1'); });
+  show('ownBox', own && isHost); show('ownNote', own);
+  $('ownNote').textContent = room.own ? tr('Bộ của mình đang có {0} câu', +room.own) : tr('Chưa có câu nào, tạm dùng câu hỏi trộn');
   document.querySelectorAll('[data-opt]').forEach(b => {
     b.setAttribute('aria-checked', room.opts[b.dataset.opt] === b.dataset.val);
     b.disabled = !isHost;
@@ -364,6 +372,79 @@ $('view').onclick = () => { const all = Object.keys(VIEWS); view = all[(all.inde
 $('pull').onclick = () => { pull = !pull; store(localStorage, 'pull', pull ? 'on' : 'off'); saddleUp(); };
 $('mount').onclick = () => { const own = room.game.horses[me]; do mount = (mount + 1) % own.length; while (own[mount] === null); saddleUp(); };
 
+// ---------- Câu hỏi đố vui ----------
+const LETTERS = 'ABCD';
+let quizTimer, quizKey = '';
+const quizTitle = a => (a.kind === 'all' ? tr('Đố cả bàn') : tr(a.kind === 'cell' ? 'Ô câu hỏi của {0}' : 'Câu hỏi mở cửa chuồng của {0}', nameOf(a.seats?.[0] ?? a.answers[0].seat)));
+const quizStake = a => tr(a.kind === 'all' ? 'Đúng được 1 vật phẩm, đúng nhanh nhất được 2' : a.kind === 'gate' ? 'Đúng thì ngựa lên chuồng' : a.hard ? 'Câu khó: đúng được 2 vật phẩm, sai thì lùi 3 ô' : 'Câu dễ: đúng được 1 vật phẩm');
+function renderQuiz(g) {
+  const a = g?.ask;
+  clearInterval(quizTimer);
+  show('quiz', !!a);
+  if (!a) { quizKey = ''; return; }
+  const mine = a.waiting.includes(me), end = room.end, bar = $('quizClock').firstElementChild;
+  const tick = () => { bar.style.width = room.left ? `${Math.min(100, Math.max(0, (end - performance.now()) / room.total * 100))}%` : '0'; };
+  tick(); quizTimer = setInterval(tick, 200);
+  $('quizTitle').textContent = quizTitle(a);
+  const wait = a.waiting.filter(s => s !== me).map(nameOf).join(', ');
+  $('quizNote').textContent = a.stage === 'level' ? (mine ? '' : tr('{0} đang chọn mức câu hỏi', nameOf(a.seats[0]))) : mine ? quizStake(a) : a.mine !== null && wait ? tr('Còn chờ {0}', wait) : a.seats.includes(me) ? '' : quizStake(a);
+  const key = `${a.no}|${a.stage}`, fresh = key !== quizKey;
+  if (fresh) {
+    quizKey = key;
+    $('quiz').className = '';
+    if (a.stage === 'level') {
+      $('quizText').textContent = tr(mine ? 'Bạn chọn câu dễ hay câu khó?' : 'Câu dễ hay câu khó?');
+      $('quizList').replaceChildren(...[[false, 'Câu dễ', 'Đúng được 1 vật phẩm'], [true, 'Câu khó', 'Đúng được 2 vật phẩm, sai lùi 3 ô']].map(([hard, name, tip]) => {
+        const b = button('', () => { lockQuiz(b); send({ t: 'level', hard }); }), s = document.createElement('small');
+        b.textContent = tr(name); s.textContent = tr(tip); b.append(s);
+        return b;
+      }));
+    } else {
+      const q = a[lang] ?? a.vi;
+      $('quizText').textContent = q.q;
+      $('quizList').replaceChildren(...q.a.map((text, i) => {
+        const b = button(`<i>${LETTERS[i]}</i><span></span>`, () => { lockQuiz(b); send({ t: 'answer', i }); });
+        b.lastElementChild.textContent = text;
+        return b;
+      }));
+    }
+    if (mine) { beep(587, 160, 'sine', .11, 1); beep(880, 220, 'sine', .11, 1, 130); }
+  }
+  [...$('quizList').children].forEach((b, i) => { b.disabled = !mine; if (a.stage === 'answer') b.classList.toggle('mine', a.mine === i); });
+}
+function lockQuiz(b) { for (const x of $('quizList').children) x.disabled = true; b.classList.add('mine'); beep(660, 70, 'triangle', .1); }
+// Hết giờ hoặc ai cũng xong: tô đáp án đúng, ai đúng ai sai, được thưởng gì.
+async function showAnswer(r) {
+  const q = r.q[lang] ?? r.q.vi, my = r.answers.find(a => a.seat === me);
+  clearInterval(quizTimer); quizKey = '';
+  $('quiz').className = 'done'; show('quiz', true);
+  $('quizTitle').textContent = quizTitle(r); $('quizText').textContent = q.q; $('quizClock').firstElementChild.style.width = '0';
+  $('quizList').replaceChildren(...q.a.map((text, i) => {
+    const b = button(`<i>${LETTERS[i]}</i><span></span>`, () => {}, i === r.q.ok ? 'right' : my?.i === i ? 'wrong mine' : '');
+    b.lastElementChild.textContent = text; b.disabled = true;
+    return b;
+  }));
+  $('quizNote').replaceChildren(...r.answers.map(a => {
+    const p = document.createElement('span'), won = r.won[a.seat]?.map(k => ITEMS[k].name).join(', ');
+    p.className = a.ok ? 'ok' : 'no'; p.style.setProperty('--c', COLORS[a.seat]);
+    p.textContent = `${a.ok ? '✓' : '✗'} ${a.seat === me ? tr('Bạn') : nameOf(a.seat)}${a.first && r.answers.length > 1 ? ` (${tr('nhanh nhất')})` : ''}${won ? `: ${won}` : a.i === null ? `: ${tr('chưa kịp trả lời')}` : ''}`;
+    if (a.ok) feed(won ? tr('{0} trả lời đúng, được {1}', nameOf(a.seat), won) : tr('{0} trả lời đúng', nameOf(a.seat)), a.seat);
+    return p;
+  }));
+  const good = my ? my.ok : r.answers.some(a => a.ok);
+  (good ? [659, 784, 1047] : [330, 262]).forEach((f, i) => beep(f, 260, 'triangle', .13, 1, i * 110));
+  await sleep(TIME.quiz - 200);
+  show('quiz', false);
+}
+addEventListener('keydown', e => {
+  if ($('quiz').hidden || e.target.closest('input,textarea') || e.ctrlKey || e.metaKey) return;
+  const i = '1234'.includes(e.key) ? +e.key - 1 : LETTERS.toLowerCase().indexOf(e.key.toLowerCase()), b = e.key.length === 1 && $('quizList').children[i];
+  if (b && !b.disabled) { e.preventDefault(); b.click(); }
+});
+// Bộ câu hỏi riêng: giữ lại trên máy này để lần sau khỏi dán lại.
+$('ownText').value = store(localStorage, 'own') ?? '';
+$('ownSave').onclick = () => { store(localStorage, 'own', $('ownText').value); send({ t: 'questions', text: $('ownText').value }); };
+
 let clockTimer;
 function renderPlay(g, isHost) {
   const left = room.left && Math.max(1, room.end - performance.now());
@@ -380,6 +461,7 @@ function renderPlay(g, isHost) {
   const p = room.players[g.turn], got = g.dice && both(g.dice);
   $('turnText').textContent = g.phase === 'pick' ? tr('Đang chọn lõi') : mine ? tr('Tới lượt bạn') : tr('Lượt của {0}', who);
   $('hint').textContent = g.phase === 'pick' ? tr('Lần chọn lõi thứ {0}', +g.offer.no)
+    : g.phase === 'quiz' ? tr('Đang có câu hỏi')
     : g.phase === 'pass' ? tr('Đổ được {0}, không có nước đi', got)
     : g.phase === 'strike' ? tr(mine ? 'Vừa áp sát địch. Hạ luôn không?' : 'Đang tính ám sát')
     : mine ? (canRoll ? (g.extra ? tr('Bấm xúc xắc để đổ thêm 1 viên') : g.pl[me].bonus ? tr('Bấm xúc xắc để đổ, còn thêm {0} lần', g.pl[me].bonus) : tr('Bấm xúc xắc để đổ'))
@@ -833,7 +915,7 @@ function showHome() {
   $('homeText').textContent = invited ? tr('Bạn được mời vào phòng {0}. Nhập tên rồi vào chơi thôi.', invited)
     : tr('Tạo phòng, gửi link cho bạn bè, rồi đua ngựa về chuồng. Chơi 2 đến 4 người, thiếu người thì thêm máy.');
   $('go').textContent = invited ? tr('Vào phòng {0}', invited) : tr('Tạo phòng mới');
-  renderPick(null); renderAsk(null); setWeather(''); saddleUp(null);
+  renderPick(null); renderAsk(null); renderQuiz(null); setWeather(''); saddleUp(null);
   B.drawBoard($('board'), 0); boardSeat = null;
   B.placeHorses([[20, 59, -1, 3], [-1, 9, 57, -1], [-1, -1, 23, 60], [58, -1, 11, 36]]);
 }

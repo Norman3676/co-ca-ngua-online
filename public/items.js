@@ -9,6 +9,7 @@ export const ITEMS = {
   co: { color: '#4fb35a', name: 'Cỏ may mắn', desc: 'Được đổ thêm 1 lần ngay.', icon: 'M12 12c-3-6-9-3-6 0 3 2 6 0 6 0zM12 12c3-6 9-3 6 0-3 2-6 0-6 0zM12 12c-6 1-5 8-1 6 2-2 1-6 1-6zM12 12c5 1 6 6 3 9' },
   gio: { color: '#3fb8b0', name: 'Gió nâng', desc: 'Ngựa nhặt được chạy thêm 5 ô ngay.', icon: 'M3 9h11a3 3 0 1 0-3-3M3 13h16a3 3 0 1 1-3 3M3 17h8' },
   tuva: { color: '#c9653f', name: 'Tù và', desc: 'Gọi 1 ngựa trong chuồng ra đường. Hết ngựa trong chuồng thì được đổ thêm 1 lần.', icon: 'M3 14c4 0 9-2 13-8l5 5c-5 6-11 8-16 8zM16 6l5 5M6 14v5' },
+  hoi: { color: '#d64f9c', name: 'Ô câu hỏi', desc: 'Chọn câu dễ hoặc khó. Câu dễ đúng được 1 vật phẩm. Câu khó đúng được 2, sai thì ngựa lùi 3 ô.', icon: 'M8.500 9a3.500 3.500 0 1 1 5 3.200c-1 .6-1.500 1.300-1.500 2.800M12 19v.01' },
   ruong: { color: '#f2b51d', name: 'Rương vàng', desc: 'Mở ra 2 vật phẩm ngẫu nhiên.', icon: 'M3 11V8a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v3M3 11h18v9H3zM12 9v5M10 12h4' },
 };
 export const EVENTS = {

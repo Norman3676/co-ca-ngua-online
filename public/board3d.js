@@ -961,11 +961,11 @@ export async function start(stage, { motion = () => 2, onLost } = {}) {
         burst(above(goal, .3), glow, 26, { speed: 1.8, up: 4, g: 3 }); press(f.seat, f.to);
         await tween(320, (k, t) => { h.lift = .9 * sin(t * PI); h.mesh.scale.setScalar(max(.001, springy(t))); });
         h.lift = 0; h.mesh.scale.setScalar(1);
-      } else if (f.why === 'da') { // đá lăn hất lùi lại
+      } else if (f.why === 'da' || f.why === 'lui') { // đá lăn hất lùi lại
         dust(h.root.position.clone(), true);
         await arc(h, goal, 520, 1.5, -1);
         dust(goal, true); press(f.seat, f.to); squash(h);
-      } else if (f.why === 'gio') { // gió nâng đi một mạch
+      } else if (f.why === 'gio' || f.why === 'quiz') { // gió nâng đi một mạch
         look(h, goal);
         const trail = setInterval(() => burst(above(h.root.position, h.lift + .3), [0x3fb8b0, 0xd6fbf6, 0xffffff], 3, { speed: .5, up: .5, g: .5 }), 35);
         await arc(h, goal, 580, 1.3, 0, inOut);

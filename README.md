@@ -67,6 +67,12 @@ Tên, mô tả, bậc và số lần dùng của lõi sửa ở `public/cores.js
 
 Từ vòng 2, vật phẩm rơi xuống đường đua, ngựa dừng đúng ô thì nhặt được. Từ vòng 11, cứ 8 vòng có một biến cố: mưa vật phẩm, cổng dịch chuyển, đá lăn hoặc ngựa hoang. Tên, màu và lời giải thích nằm ở `public/items.js`; số lượng và nhịp độ là `ROAD`, tỉ lệ từng món là `DROPS`, đều trong `game.js`.
 
+## Câu hỏi đố vui
+
+Có ba lúc hỏi: cứ 5 vòng đố cả bàn một câu, ngựa dừng đúng ô dấu hỏi, và khi kẹt ở cửa chuồng. Câu hỏi nằm ở `questions.js`, ngoài thư mục `public` để trình duyệt không tải được đáp án; thêm câu thì viết đủ tiếng Việt và tiếng Anh, đáp án đúng đứng đầu. Nhịp độ và mức phạt là `QUIZ` trong `game.js`.
+
+Chủ phòng cũng có thể dán bộ câu hỏi riêng ở phòng chờ, mỗi dòng một câu: `câu hỏi | đáp án đúng | đáp án sai | đáp án sai`, tối đa 200 câu. Bộ này chỉ nằm trong phòng đó và mất khi phòng đóng.
+
 ## Kỳ ngộ bốn mùa
 
 Xúc xắc tứ diện tung ở đầu trận chọn mùa đầu tiên, rồi cứ 8 vòng lại sang mùa kế tiếp theo thứ tự Xuân, Hạ, Thu, Đông cho tới hết ván. Các con số (tỉ lệ trượt, số lượt chịu nắng, số lượt ngủ...) nằm ở `SEASON` trong `game.js`; tên và lời giải thích ở `public/seasons.js`.
@@ -77,6 +83,7 @@ Xúc xắc tứ diện tung ở đầu trận chọn mùa đầu tiên, rồi c�
 | --- | --- |
 | `game.js` | Luật chơi, tác dụng của lõi và cách máy chọn nước |
 | `public/cores.js` | Danh mục 25 lõi |
+| `questions.js` | Bộ câu hỏi đố vui và cách đọc bộ câu hỏi riêng |
 | `public/items.js` | Danh mục vật phẩm và biến cố |
 | `public/board3d.js` | Bàn cờ 3D và các hiệu ứng |
 | `public/road3d.js` | Vật phẩm và biến cố trên bàn 3D |

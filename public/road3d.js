@@ -32,11 +32,12 @@ const MODELS = {
   gio: () => [[.13, .06], [.21, .27], [.29, .5], [.35, .74]].map(([r, y], i) => [new T.TorusGeometry(r, .055, 8, 30, PI * 1.72).rotateX(PI / 2).rotateY(i * 1.4).translate(sin(i * 1.7) * .05, y + .06, 0), i % 2 ? 0xa9ede6 : 0x3fb8b0]),
   tuva: ({ loft }) => [[loft([[-.34, .62, .045, .045], [-.24, .44, .06, .06], [-.08, .32, .09, .09], [.1, .33, .13, .13], [.25, .46, .19, .19], [.33, .62, .25, .25], [.35, .68, .26, .26]], 20), 0xc9653f],
     [new T.TorusGeometry(.25, .04, 8, 28).rotateX(PI / 2).rotateZ(-.42).translate(.345, .66, 0), GOLD], [ball(.06, -.35, .65, 0), GOLD], [new T.TorusGeometry(.1, .025, 8, 20).rotateY(PI / 2).translate(-.06, .32, 0), GOLD]],
+  hoi: () => [[new T.TorusGeometry(.2, .075, 12, 28, PI * 1.32).rotateZ(-PI * .42).translate(0, .66, 0), 0xffffff], [rod(.075, .075, .15, .02, .4, 0), 0xffffff], [ball(.075, .02, .47, 0), 0xffffff], [ball(.095, .02, .17, 0), 0xffffff], [facing(rod(.42, .42, .08, 0, 0, 0, 36)).translate(0, .5, -.12), 0xd64f9c], [facing(rod(.46, .46, .05, 0, 0, 0, 36)).translate(0, .5, -.15), INK]],
   ruong: () => [[box(.72, .34, .48, 0, .19, 0), 0x9a5427], [box(.76, .07, .52, 0, .05, 0), GOLD], ...[-.27, .27].map(x => [box(.09, .36, .51, x, .19, 0), GOLD]), [box(.14, .16, .06, 0, .3, .25), GOLD], [ball(.03, 0, .3, .29), INK], [box(.62, .02, .38, 0, .355, 0), 0xffe79a]],
 };
 // Nắp rương xoay quanh bản lề phía sau.
 const LID = () => [[new T.CylinderGeometry(.24, .24, .72, 20, 1, false, 0, PI).rotateZ(PI / 2).rotateX(-PI / 2).scale(1, .85, 1).translate(0, 0, .24), 0xb5662f], ...[-.27, .27].map(x => [new T.CylinderGeometry(.255, .255, .09, 20, 1, false, 0, PI).rotateZ(PI / 2).rotateX(-PI / 2).scale(1, .85, 1).translate(x, 0, .24), GOLD])];
-const FLAT = ['khien', 'xu', 'co', 'canh', 'dao']; // những món mỏng: ngả ra sau cho dễ nhìn từ trên xuống
+const FLAT = ['hoi', 'khien', 'xu', 'co', 'canh', 'dao']; // những món mỏng: ngả ra sau cho dễ nhìn từ trên xuống
 
 export function makeRoad(kit) {
   const { world, merge, mat, tween, wait, still, burst, redraw, out, springy, jolt, above, shockwave, cellOf, wildGeometry, horses, dust, zoomTo } = kit;
