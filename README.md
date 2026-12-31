@@ -59,9 +59,13 @@ Mã nguồn viết bằng tiếng Việt, bản dịch nằm ở `public/en.js`.
 
 ## Lõi
 
-Chủ phòng bật hoặc tắt lõi ở phòng chờ. Mỗi người chọn 1 trong 3 thẻ ở đầu ván, vòng 8 và vòng 18. Danh sách đầy đủ nằm trong mục **Luật chơi** ở cuối trang game.
+Chủ phòng bật hoặc tắt lõi ở phòng chờ (tắt thì cũng không có vật phẩm và biến cố). Mỗi người chọn 1 trong 3 thẻ ở đầu ván, vòng 8, vòng 18, rồi cứ 12 vòng một lần cho tới hết ván, không giới hạn số lõi. Lõi đã dùng hết có thể gặp lại để nạp thêm. Các mốc này là `PICK_ROUNDS` và `PICK_EVERY` trong `game.js`. Danh sách đầy đủ nằm trong mục **Luật chơi** ở cuối trang game.
 
 Tên, mô tả, bậc và số lần dùng của lõi sửa ở `public/cores.js`; tác dụng nằm trong `game.js`.
+
+## Vật phẩm và biến cố trên đường
+
+Từ vòng 2, vật phẩm rơi xuống đường đua, ngựa dừng đúng ô thì nhặt được. Từ vòng 11, cứ 8 vòng có một biến cố: mưa vật phẩm, cổng dịch chuyển, đá lăn hoặc ngựa hoang. Tên, màu và lời giải thích nằm ở `public/items.js`; số lượng và nhịp độ là `ROAD`, tỉ lệ từng món là `DROPS`, đều trong `game.js`.
 
 ## Kỳ ngộ bốn mùa
 
@@ -73,7 +77,9 @@ Trận nào cũng có một mùa, chọn bằng xúc xắc tứ diện tung ở 
 | --- | --- |
 | `game.js` | Luật chơi, tác dụng của lõi và cách máy chọn nước |
 | `public/cores.js` | Danh mục 25 lõi |
+| `public/items.js` | Danh mục vật phẩm và biến cố |
 | `public/board3d.js` | Bàn cờ 3D và các hiệu ứng |
+| `public/road3d.js` | Vật phẩm và biến cố trên bàn 3D |
 | `public/seasons3d.js` | Cây lớn và cảnh từng mùa trên bàn 3D |
 | `public/island.js`, `sky.svg`, `clouds.svg` | Đảo cỏ và nền trời |
 | `public/timing.js` | Thời lượng hoạt ảnh, máy chủ và trang web dùng chung |

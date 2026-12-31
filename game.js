@@ -8,13 +8,17 @@
 //
 // Trong mảng horses[ghế], các chỉ số từ g.count trở lên là phân thân.
 import { CORES } from './public/cores.js';
+import { ITEMS, EVENTS } from './public/items.js';
 
 export const TRACK = 56;
 export const GATE = 55;
 export const TOP = 61;
 export const GONE = -2;
-export const PICK_ROUNDS = [0, 8, 18]; // vòng được chọn lõi
-const TIER_ODDS = [[50, 40, 10], [25, 50, 25], [10, 45, 45]]; // % Bạc, Vàng, Kim Cương ở mỗi lần chọn
+export const PICK_ROUNDS = [0, 8, 18]; // ba lần chọn lõi đầu tiên
+export const PICK_EVERY = 12; // sau đó cứ từng này vòng lại chọn thêm một lõi, không giới hạn số lõi
+export const pickRound = n => PICK_ROUNDS[n] ?? PICK_ROUNDS.at(-1) + PICK_EVERY * (n - PICK_ROUNDS.length + 1);
+const TIER_ODDS = [[50, 40, 10], [25, 50, 25], [10, 45, 45]]; // % Bạc, Vàng, Kim Cương ở mỗi lần chọn; từ lần thứ ba trở đi giữ nguyên
+const oddsOf = n => TIER_ODDS[Math.min(n, TIER_ODDS.length - 1)];
 const DOOM_TURNS = 3;
 export const DOMAIN_TURNS = 5; // Bành trướng lãnh địa kéo dài mấy lượt của người dùng
 // ---------- Kỳ ngộ bốn mùa ----------
@@ -22,6 +26,11 @@ export const SEASONS = ['xuan', 'ha', 'thu', 'dong'];
 // Mỗi trận đúng một mùa. move: bóng cây, đống lá, bàn sưởi dời chỗ sau mấy vòng; slip: % trượt; sleep: số lượt ngủ;
 // heat: số lượt chịu nắng của ván 2 ngựa và 4 ngựa (ván 4 ngựa mỗi con ít được đi hơn nên chịu được lâu hơn).
 export const SEASON = { move: 8, slip: 20, heat: { 2: 5, 4: 10 }, sleep: 2 };
+// ---------- Vật phẩm và biến cố trên đường ----------
+// from: vòng bắt đầu có vật phẩm; few, many: số vật phẩm nằm sẵn trên đường, trước và sau lần chọn lõi thứ ba.
+// first, every: vòng có biến cố đầu tiên, rồi cách mấy vòng một lần; life: cổng và ngựa hoang ở lại mấy vòng; warn: báo trước khi đá lăn.
+export const ROAD = { from: 2, few: 3, many: 5, first: 11, every: 8, life: 6, warn: 2, push: 5, rain: 6, dash: 5 };
+const DROPS = ['dao', 'khien', 'ngoc', 'canh', 'xu', 'co', 'co', 'gio', 'gio', 'tuva']; // cỏ và gió hay gặp hơn
 const GATES = [0, 14, 28, 42]; // cổng xuất quân của cả bốn chuồng, tính theo đường đi của mình
 
 export const absCell = (seat, pos) => (pos + seat * 14) % TRACK;
@@ -49,11 +58,13 @@ export function newGame(activeSeats, opts, firstSeat = activeSeats[0], rand = n 
     season: null, // {k, id, until, cells}: mùa của trận; cells là các ô bóng râm / đống lá / bàn sưởi, dời chỗ ở vòng until
     heat: per(() => Array(count).fill(0)),    // số lượt đã phơi nắng
     sleep: per(() => Array(count).fill(0)),   // số lượt còn ngủ
+    road: null, // {items: [{id, cell, k}], ev: biến cố đang diễn ra, next: vòng có biến cố kế tiếp, at: ngựa vừa tới ô mới, chờ xét}
     slip: null, // các số ban đầu của lần đổ bị trượt
     useCores: opts.cores === '1', picks: 0, offer: null,
     rank: [], over: false,
     fx: [], // diễn biến của hành động vừa rồi, để vẽ hoạt ảnh
   };
+  if (opts.road === '1') g.road = { items: [], no: 0, ev: null, next: ROAD.first, last: null, at: [] };
   if (opts.seasons === '1') g.season = settle(g, SEASONS[rand(4)], 1); // xúc xắc tứ diện đầu trận
   if (g.useCores) openPick(g);
   return g;
@@ -89,6 +100,7 @@ function emptyBack(g, seat, hi, lo) {
 function put(g, seat, horse, to, why, by, leap) {
   g.fx.push({ seat, horse, from: g.horses[seat][horse], to, why, ...(by && { by }), ...(leap && { leap }) }); // leap: nhảy một phát tới nơi
   g.horses[seat][horse] = to;
+  if (g.road && onTrack(to)) g.road.at.push([seat, horse]);
   if (!onTrack(to)) g.heat[seat][horse] = g.sleep[seat][horse] = 0;
   // Đi trúng bàn sưởi thì chui vào chăn ngủ. Lượt đang đi không tính là lượt ngủ.
   else if (inZone(g, 'dong', absCell(seat, to))) g.sleep[seat][horse] = SEASON.sleep + (seat === g.turn ? 1 : 0);
@@ -295,6 +307,7 @@ export function applyMove(g, horse, to) {
   if (m.kick || m.to > GATE) g.doom[seat][horse] = null; // thoát chết
   follow(g, seat, horse, m.from < 0 ? 0 : m.to - m.from);
   if (m.kick && isClone(g, horse)) kill(g, seat, horse, 'clone');
+  arrive(g);
   if (isDone(g, seat)) finish(g, seat);
   g.moves = [];
 
@@ -316,6 +329,7 @@ export function strike(g, target) {
     g.pl[seat].left.amsat--;
     slay(g, target.seat, target.horse, 'amsat');
     afterKill(g, seat);
+    arrive(g);
   }
   g.strike = null;
   g.phase = 'move';
@@ -389,13 +403,16 @@ function endTurn(g) {
     if (p.bonus > 0) { p.bonus--; return; }
     closeTurn(g, g.turn);
   }
+  const before = g.round;
   do {
     g.turn = (g.turn + 1) % 4;
     if (g.turn === g.first) g.round++;
   } while (!left.includes(g.turn));
   if (g.doom[g.turn].some(d => d?.gia)) g.pl[g.turn].bonus++;
   turnSeason(g);
-  if (g.useCores && g.picks < PICK_ROUNDS.length && g.round >= PICK_ROUNDS[g.picks]) openPick(g);
+  if (g.road && g.round > before) turnRoad(g);
+  arrive(g);
+  if (g.useCores && g.round >= pickRound(g.picks)) openPick(g);
 }
 
 // Rải bóng cây, đống lá hay bàn sưởi của mùa ra đường đua, tránh cổng xuất quân (0) và cửa chuồng (13) của mỗi góc.
@@ -421,6 +438,109 @@ function turnSeason(g) {
   if (g.season?.until && g.round >= g.season.until) g.season = settle(g, g.season.k, g.season.id + 1);
 }
 
+// ---------- Vật phẩm và biến cố ----------
+const posOf = (seat, cell) => (cell - seat * 14 + TRACK) % TRACK;
+const portalCells = g => (g.road.ev?.k === 'cong' ? g.road.ev.pairs.flat() : []);
+// Ô trống để thả vật phẩm hay mở cổng: tránh cổng xuất quân, cửa chuồng, ngựa, đống lá, giường và những thứ đã có.
+const openCells = g => Array.from({ length: TRACK }, (_, c) => c).filter(c => c % 14 > 0 && c % 14 < 13 && !occupant(g, c) && !soft(g, c)
+  && !g.road.items.some(i => i.cell === c) && !portalCells(g).includes(c) && g.road.ev?.cell !== c);
+const pickOne = (g, list) => list[g.rand(list.length)];
+
+function drop(g, k = g.rand(8) === 0 ? 'ruong' : pickOne(g, DROPS)) {
+  const cells = openCells(g);
+  if (!cells.length) return;
+  const item = { id: ++g.road.no, cell: pickOne(g, cells), k };
+  g.road.items.push(item);
+  g.fx.push({ road: 1, why: 'drop', ...item });
+}
+
+// Tặng một vật phẩm cho ghế này. horse là con vừa nhặt (Gió nâng đẩy chính nó đi).
+function gift(g, seat, horse, k) {
+  const p = g.pl[seat], id = ITEMS[k].gives;
+  if (id) p.left[id] = (p.left[id] ?? 0) + 1;
+  else if (k === 'co') p.bonus++;
+  else if (k === 'tuva') { if (!freeExit(g, seat, 'tuva')) p.bonus++; }
+  else if (k === 'gio') {
+    const at0 = g.horses[seat][horse], q = onTrack(at0) && at0 < GATE - 1 ? emptyBack(g, seat, Math.min(at0 + ROAD.dash, isClone(g, horse) ? GATE - 1 : GATE), at0 + 1) : null;
+    if (q !== null) put(g, seat, horse, q, 'gio'); else p.bonus++;
+  }
+}
+function loot(g, seat, horse, k, cell, n = 1) { // n món ngẫu nhiên nếu k không có sẵn
+  const got = k && k !== 'ruong' ? [k] : Array.from({ length: k ? 2 : n }, () => pickOne(g, DROPS));
+  g.fx.push({ road: 1, why: 'loot', seat, cell, k: k ?? null, got });
+  for (const x of got) gift(g, seat, horse, x);
+}
+
+// Xét từng con ngựa vừa tới ô mới: qua cổng, bắt ngựa hoang, nhặt vật phẩm. Mỗi việc có thể đưa ngựa tới ô khác nên lặp tới khi hết.
+function arrive(g) {
+  const r = g.road;
+  if (!r) return;
+  for (let guard = 0; r.at.length && guard < 60; guard++) {
+    const [seat, horse] = r.at.shift(), p = g.horses[seat][horse];
+    if (!onTrack(p) || g.rank.includes(seat)) continue;
+    const cell = absCell(seat, p), pair = r.ev?.k === 'cong' && r.ev.pairs.find(x => x.includes(cell));
+    if (pair && !r.gone?.includes(`${seat}-${horse}`)) {
+      const out = pair[0] === cell ? pair[1] : pair[0], there = occupants(g, out);
+      if (!there.some(o => o.seat === seat)) {
+        (r.gone ??= []).push(`${seat}-${horse}`); // vừa chui ra thì không bị hút ngược lại
+        put(g, seat, horse, posOf(seat, out), 'cong');
+        if (!soft(g, out) && there.length) { for (const o of there) slay(g, o.seat, o.horse, 'kick'); afterKill(g, seat); }
+        continue;
+      }
+    }
+    if (r.ev?.k === 'hoang' && r.ev.cell === cell) { r.ev = null; g.fx.push({ road: 1, why: 'tame', seat, cell }); loot(g, seat, horse, null, cell, 3); }
+    const i = r.items.findIndex(x => x.cell === cell);
+    if (i >= 0) loot(g, seat, horse, r.items.splice(i, 1)[0].k, cell);
+  }
+  r.at.length = 0;
+  r.gone = null;
+}
+
+// Đầu mỗi vòng: biến cố đang diễn ra bước tiếp, tới hẹn thì có biến cố mới, rồi thả thêm vật phẩm cho đủ.
+function turnRoad(g) {
+  const r = g.road, ev = r.ev;
+  for (const x of [...r.items]) if (soft(g, x.cell)) { r.items.splice(r.items.indexOf(x), 1); drop(g, x.k); } // đống lá hay giường vừa dời tới đây
+  if (ev?.k === 'hoang') {
+    if (g.round >= ev.until) { r.ev = null; g.fx.push({ road: 1, why: 'flee', cell: ev.cell }); }
+    else {
+      const n = 3 + g.rand(6), from = ev.cell;
+      ev.cell = (from + n) % TRACK;
+      g.fx.push({ road: 1, why: 'gallop', from, n });
+      if (!soft(g, ev.cell)) for (const o of occupants(g, ev.cell)) slay(g, o.seat, o.horse, 'hoang');
+      const i = r.items.findIndex(x => x.cell === ev.cell);
+      if (i >= 0) r.items.splice(i, 1); // giẫm nát
+    }
+  } else if (ev?.k === 'da' && g.round >= ev.until) {
+    r.ev = null;
+    g.fx.push({ road: 1, why: 'roll', q: ev.q });
+    const hit = ALL.flatMap(s => (g.horses[s] ?? []).map((p, horse) => ({ s, horse, p }))).filter(x => onTrack(x.p) && Math.floor(absCell(x.s, x.p) / 14) === ev.q && absCell(x.s, x.p) % 14 > 0 && absCell(x.s, x.p) % 14 < 13 && !asleep(g, x.s, x.horse));
+    for (const x of hit.sort((a, b) => a.p - b.p)) { const q = emptyBack(g, x.s, Math.max(0, x.p - ROAD.push), 0); if (q !== null) put(g, x.s, x.horse, q, 'da'); }
+  } else if (ev?.k === 'cong' && g.round >= ev.until) r.ev = null;
+  if (!r.ev && g.round >= r.next) startEvent(g);
+  if (g.round >= ROAD.from) {
+    const want = g.round >= PICK_ROUNDS.at(-1) ? ROAD.many : ROAD.few;
+    for (let i = 0; i < 2 && r.items.length < want; i++) drop(g);
+  }
+}
+
+function startEvent(g, k = pickOne(g, Object.keys(EVENTS).filter(x => x !== g.road.last))) {
+  const r = g.road;
+  r.last = k;
+  r.next = g.round + ROAD.every;
+  g.fx.push({ road: 1, why: 'event', k });
+  if (k === 'mua') for (let i = 0; i < ROAD.rain; i++) drop(g);
+  if (k === 'da') r.ev = { k, q: g.rand(4), until: g.round + ROAD.warn };
+  if (k === 'hoang') { const cells = openCells(g); r.ev = { k, cell: pickOne(g, cells), until: g.round + ROAD.life }; }
+  if (k === 'cong') { // mỗi cặp nằm trọn trong một góc, cách nhau 6 tới 10 ô, để màu nào đi qua cũng chỉ tiến hoặc lùi bấy nhiêu
+    const cells = openCells(g), pairs = [];
+    for (const q of shuffle(g, [0, 1, 2, 3])) {
+      const own = cells.filter(c => Math.floor(c / 14) === q), all = own.flatMap(a => own.filter(b => b - a >= 6 && b - a <= 10).map(b => [a, b]));
+      if (all.length && pairs.length < 2) pairs.push(pickOne(g, all));
+    }
+    if (pairs.length) r.ev = { k, pairs, until: g.round + ROAD.life };
+  }
+}
+
 function closeTurn(g, seat) {
   const p = g.pl[seat];
   p.idle = p.moved ? 0 : p.idle + 1;
@@ -437,8 +557,10 @@ function closeTurn(g, seat) {
 
 // ---------- Chọn lõi ----------
 function eligible(g, seat, id) {
-  if (has(g, seat, id)) return false;
   if (id === 'tientri') return real(g, seat).includes(-1);
+  // Lõi dùng hết rồi thì gặp lại được để nạp thêm; lõi tự có tác dụng thì mỗi người một lần.
+  if (id === 'thaptu') return !has(g, seat, id) || real(g, seat).every((_, h) => !g.lives[seat][h]);
+  if (has(g, seat, id)) return id === 'quatroi' || (!!CORES[id].uses && !g.pl[seat].left[id]);
   if (id === 'phanthan') return real(g, seat).some(p => p >= 0 && p < GATE);
   return true;
 }
@@ -457,7 +579,7 @@ function deal(g, seat, tier, avoid = []) {
 
 function openPick(g) {
   let r = g.rand(100), tier = 0;
-  while (r >= TIER_ODDS[g.picks][tier]) r -= TIER_ODDS[g.picks][tier++];
+  while (r >= oddsOf(g.picks)[tier]) r -= oddsOf(g.picks)[tier++];
   g.phase = 'pick';
   g.offer = { no: g.picks + 1, tier, cards: {}, redrawn: [], chosen: {} };
   for (const s of unfinished(g)) g.offer.cards[s] = deal(g, s, tier);
@@ -486,12 +608,13 @@ export function pick(g, seat, id) {
 
 export function give(g, seat, id) {
   const p = g.pl[seat];
-  p.cores.push(id);
-  if (CORES[id].uses) p.left[id] = CORES[id].uses;
+  if (!p.cores.includes(id)) p.cores.push(id);
+  if (CORES[id].uses) p.left[id] = (p.left[id] ?? 0) + CORES[id].uses;
   if (id === 'quatroi') p.bonus += 5;
   if (id === 'tientri') { freeExit(g, seat, 'tientri'); freeExit(g, seat, 'tientri'); }
   if (id === 'thaptu') g.lives[seat].fill(1, 0, g.count);
   if (id === 'phanthan') makeClones(g, seat);
+  arrive(g);
 }
 
 // Con đi đầu hóa thành 3 trong phạm vi 6 ô rồi tráo chỗ, để đối thủ không nhớ được con nào vốn ở đó.
@@ -573,6 +696,7 @@ export function use(g, seat, id, arg = {}) {
     spend();
     g.domain = { seat, n: DOMAIN_TURNS }; // lãnh địa mới đè lên lãnh địa cũ
   }
+  arrive(g);
 }
 
 // ---------- Góc nhìn của từng người (giấu phân thân) ----------
@@ -588,7 +712,7 @@ export function viewFor(g, viewer) {
   return {
     count: g.count, turn: g.turn, phase: g.phase, round: g.round, dice: g.dice, fly: g.fly, split: g.split,
     rank: g.rank, over: g.over, useCores: g.useCores,
-    nextPick: g.useCores && g.picks < PICK_ROUNDS.length ? PICK_ROUNDS[g.picks] : null,
+    nextPick: g.useCores ? pickRound(g.picks) : null,
     horses: ALL.map(s => g.horses[s] && spread(s, g.horses[s], p => pos(s, p))),
     hidden: ALL.map(s => !!(g.horses[s] && hiding(s))),
     clones: viewer >= 0 && g.horses[viewer] ? g.horses[viewer].flatMap((p, h) => (isClone(g, h) && p !== GONE ? [h] : [])) : [],
@@ -597,6 +721,7 @@ export function viewFor(g, viewer) {
     heat: ALL.map(s => g.heat[s] && spread(s, g.heat[s])), sleep: ALL.map(s => g.sleep[s] && spread(s, g.sleep[s])),
     season: g.season && { k: g.season.k, id: g.season.id, left: g.season.until && g.season.until - g.round, heat: SEASON.heat[g.count], cells: g.season.cells },
     slip: g.slip,
+    road: g.road && { items: g.road.items, ev: g.road.ev && { ...g.road.ev, left: g.road.ev.until - g.round }, next: Math.max(1, g.road.next - g.round) },
     domain: g.domain && { ...g.domain },
     links: g.links.map(l => ({ a: ref(l), b: ref({ seat: l.toSeat, horse: l.toHorse }) })),
     pl: g.pl.map(p => p && { cores: p.cores, left: p.left, bonus: p.bonus }),
@@ -609,7 +734,7 @@ export function viewFor(g, viewer) {
       no: g.offer.no, tier: g.offer.tier, waiting: pending(g),
       cards: g.offer.cards[viewer] ?? null, chosen: g.offer.chosen[viewer] ?? null, redrawn: g.offer.redrawn.includes(viewer),
     },
-    fx: g.fx.flatMap(f => leafy(g, f, covered)).map(f => (f.why === 'rustle' ? f : { ...f, horse: id(f.seat, f.horse), from: pos(f.seat, f.from), to: pos(f.seat, f.to) })),
+    fx: g.fx.flatMap(f => (f.road ? f : leafy(g, f, covered))).map(f => (f.road || f.why === 'rustle' ? f : { ...f, horse: id(f.seat, f.horse), from: pos(f.seat, f.from), to: pos(f.seat, f.to) })),
   };
 }
 // Người ngoài chỉ thấy ngựa đi tới mép đống lá rồi mất hút, hoặc từ trong lá chui ra; đi lại bên trong thì chỉ nghe tiếng lá.
@@ -657,6 +782,7 @@ function score(g, m) {
   if (m.to > GATE) s += 40 + (m.to - GATE) * 3;
   if (m.to === GATE) s += 35;
   if (isClone(g, m.horse)) s -= 20;
+  if (g.road && onTrack(m.to)) s += lure(g, m);
   if (g.season && onTrack(m.to)) { // biết tránh nắng, núp lá, và không tự dưng chui vào chăn
     const cell = absCell(g.turn, m.to);
     if (g.season.k === 'ha') s += (inZone(g, 'ha', cell) ? 8 : 0) * (g.heat[g.turn][m.horse] ?? 0) - (onTrack(m.from) && inZone(g, 'ha', absCell(g.turn, m.from)) && !inZone(g, 'ha', cell) ? 10 : 0);
@@ -664,6 +790,15 @@ function score(g, m) {
     if (inZone(g, 'dong', cell)) s += 14 * threats(g, g.turn, m.from) - 18;
   }
   return s + 12 * (threats(g, g.turn, m.from) - threats(g, g.turn, m.to));
+}
+// Máy cũng biết nhặt đồ, đi cổng, bắt ngựa hoang và chạy khỏi chỗ đá sắp lăn.
+function lure(g, m) {
+  const cell = absCell(g.turn, m.to), { items, ev } = g.road, item = items.find(x => x.cell === cell);
+  let s = item ? (item.k === 'ruong' ? 45 : 28) : 0;
+  if (ev?.k === 'hoang' && ev.cell === cell) s += 55;
+  if (ev?.k === 'cong') { const pair = ev.pairs.find(x => x.includes(cell)); if (pair) s += (pair[0] === cell ? 1 : -1) * 2 * (pair[1] - pair[0]); }
+  if (ev?.k === 'da') { const risk = c => (Math.floor(c / 14) === ev.q && c % 14 > 0 && c % 14 < 13 ? 1 : 0); s += 12 * ((onTrack(m.from) ? risk(absCell(g.turn, m.from)) : 0) - risk(cell)); }
+  return s;
 }
 const best = (g, list) => list.reduce((a, b) => (a && score(g, a) >= score(g, b) ? a : b), null);
 

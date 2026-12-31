@@ -1,6 +1,7 @@
 import * as flat from './board.js';
 import { CORES, TIERS } from './cores.js';
 import { SEASONS } from './seasons.js';
+import { ITEMS, EVENTS } from './items.js';
 import { T as TIME, setPace } from './timing.js';
 import { createVoice } from './voice.js';
 import { lang, tr, switchLang, translatePage } from './i18n.js';
@@ -8,7 +9,7 @@ import { lang, tr, switchLang, translatePage } from './i18n.js';
 const { dieFace, COLORS, COLOR_NAMES } = flat;
 // Đổi ngôn ngữ một lần lúc mở trang: chữ trong index.html, rồi tên lõi, mùa và màu dùng ở khắp nơi.
 translatePage();
-for (const c of Object.values(CORES)) { c.name = tr(c.name); c.desc = tr(c.desc); }
+for (const c of [...Object.values(CORES), ...Object.values(ITEMS), ...Object.values(EVENTS)]) { c.name = tr(c.name); c.desc = tr(c.desc); }
 for (const x of Object.values(SEASONS)) for (const k of ['name', 'nick', 'tip', 'rule']) x[k] = tr(x[k]);
 TIERS.forEach((n, i) => { TIERS[i] = tr('lõi|' + n); });
 COLOR_NAMES.forEach((n, i) => { COLOR_NAMES[i] = tr(n); });
@@ -159,7 +160,7 @@ async function drain() {
   busy = false;
 }
 
-const KILLS = { kick: 'Ngựa của {0} bị đá về chuồng', huydiet: 'Ngựa của {0} bị hủy diệt, về chuồng', heat: 'Ngựa của {0} say nắng, về chuồng', amsat: 'Ngựa của {0} bị ám sát', link: 'Ngựa của {0} chết theo liên kết', expire: 'Ngựa của {0} hết hơi, về chuồng' };
+const KILLS = { kick: 'Ngựa của {0} bị đá về chuồng', huydiet: 'Ngựa của {0} bị hủy diệt, về chuồng', heat: 'Ngựa của {0} say nắng, về chuồng', amsat: 'Ngựa của {0} bị ám sát', link: 'Ngựa của {0} chết theo liên kết', hoang: 'Ngựa của {0} bị ngựa hoang đá về chuồng', expire: 'Ngựa của {0} hết hơi, về chuồng' };
 let rustled; // cả ván có thể xào xạc hàng trăm lần: chỉ giữ một dòng mới nhất để không trôi mất tin nhắn
 async function playEvent({ ev, you, room: next }) {
   const g = next.game;
@@ -211,6 +212,8 @@ async function playEvent({ ev, you, room: next }) {
     rustle: f => { rustled?.remove(); rustled = feed(tr('Có tiếng xào xạc trong đống lá: ngựa của {0}', nameOf(f.seat)), f.seat); for (let i = 0; i < 5; i++) beep(900 + Math.random() * 1400, 60, 'sawtooth', .025, .6, i * 80); },
     hit: () => { beep(150, 260, 'sawtooth', .22, .3); beep(70, 320, 'square', .16, .5); beep(900, 90, 'square', .06, .4); },
     hop: p => beep(430 + p * 4, 60, 'triangle', .1, 1.25),
+    road: tellRoad,
+    step: () => beep(210, 60, 'square', .05, .7),
     slide: f => {
       const dead = f.to === null || f.to === -1;
       beep(dead ? 300 : 500, dead ? 300 : 160, dead ? 'sawtooth' : 'triangle', .1, dead ? .25 : 1.4);
@@ -220,6 +223,9 @@ async function playEvent({ ev, you, room: next }) {
       else if (dead && KILLS[f.why]) feed(tr(KILLS[f.why], who), f.seat);
       else if (f.why === 'saved') feed(tr('Ngựa của {0} được lõi bảo vệ, chỉ lùi lại', who), f.seat);
       else if (f.why === 'doom') feed(tr('Ngựa của {0} thoát chết, sống thêm 3 lượt', who), f.seat);
+      else if (f.why === 'cong') feed(tr('Ngựa của {0} chui qua cổng dịch chuyển', who), f.seat);
+      else if (f.why === 'da') feed(tr('Đá lăn đẩy lùi ngựa của {0}', who), f.seat);
+      else if (f.why === 'tuva') feed(tr('{0} được xuất 1 quân nhờ {1}', who, ITEMS.tuva.name), f.seat);
       else if (['afk', 'vongua', 'huydiet'].includes(f.why)) feed(tr('{0} được xuất 1 quân nhờ {1}', who, CORES[f.why].name), f.seat);
     },
   });
@@ -227,6 +233,43 @@ async function playEvent({ ev, you, room: next }) {
   const won = g.rank.slice(room.game?.rank.length ?? 0);
   won.forEach(seat => B.win?.(seat));
   if (won.length) [523, 659, 784, 1047].forEach((f, i) => beep(f, 220, 'triangle', .16, 1, i * 130));
+}
+// Vật phẩm và biến cố: tiếng động, dòng nhật ký và tấm thẻ báo.
+function tellRoad(f, list) {
+  const up = (...hz) => hz.forEach((x, i) => beep(x, 260, 'triangle', .13, 1, i * 85));
+  if (f.why === 'drop') { list.slice(0, 6).forEach((_, i) => beep(900 - i * 40, 260, 'sine', .06, .45, i * 55)); beep(180, 120, 'triangle', .12, .5, 420); }
+  else if (f.why === 'loot') {
+    const names = f.got.map(k => ITEMS[k].name), who = nameOf(f.seat);
+    feed(tr(f.k === 'ruong' ? '{0} mở rương được {1}' : f.k ? '{0} nhặt được {1}' : '{0} được thưởng {1}', who, names.join(', ')), f.seat);
+    f.got.length > 1 ? up(523, 659, 784, 1047, 1319) : up(659, 880, 1175);
+    found(f);
+  } else if (f.why === 'event') {
+    const e = EVENTS[f.k];
+    feed(`${tr('Biến cố: {0}', e.name)}. ${e.desc}`);
+    if (f.k === 'da') [70, 62, 78].forEach((x, i) => beep(x, 420, 'sawtooth', .16, .7, i * 200)); else up(392, 523, 659, 988);
+    if (!fxLevel) return;
+    const d = document.createElement('div');
+    d.className = 'arrive event'; d.style.setProperty('--e', e.color);
+    d.innerHTML = `${sign(e)}<small>${tr('Biến cố trên đường')}</small><b>${e.name}</b><span>${e.desc}</span>`;
+    $('banner').replaceChildren(d);
+    setTimeout(() => d.remove(), 3000);
+  } else if (f.why === 'roll') for (let i = 0; i < 12; i++) beep(85 + Math.random() * 45, 190, 'sawtooth', .11, .6, i * 145);
+  else if (f.why === 'gallop') feed(tr('Ngựa hoang phóng tới {0} ô', +f.n));
+  else if (f.why === 'tame') { feed(tr('{0} bắt được ngựa hoang', nameOf(f.seat)), f.seat); up(440, 554, 659, 880); }
+  else if (f.why === 'flee') feed(tr('Ngựa hoang bỏ đi mất rồi'));
+}
+// Tấm thẻ nhỏ: ai vừa nhặt được món gì, món đó làm gì.
+function found({ seat, got }) {
+  if (!fxLevel) return;
+  const d = document.createElement('div'), text = document.createElement('span'), who = document.createElement('small'), name = document.createElement('b');
+  d.className = 'used found'; d.style.setProperty('--e', ITEMS[got[0]].color);
+  who.textContent = seat === me ? tr('Bạn nhặt được') : tr('{0} nhặt được', nameOf(seat));
+  name.textContent = got.map(k => ITEMS[k].name).join(', ');
+  text.append(who, name);
+  if (got.length === 1) { const tip = document.createElement('i'); tip.textContent = ITEMS[got[0]].desc; text.append(tip); }
+  d.append(...got.map(k => { const s = document.createElement('span'); s.className = 'orb'; s.style.setProperty('--e', ITEMS[k].color); s.innerHTML = sign(ITEMS[k]); return s; }), text);
+  $('banner').replaceChildren(d);
+  setTimeout(() => d.remove(), 2600);
 }
 function showDice(list) {
   const d = $('die');
@@ -254,6 +297,7 @@ function render() {
   if (g) B.decorate(g, me);
   renderPlayers(g);
   renderSeason(g);
+  renderRoad(g);
   g ? renderPlay(g, isHost) : renderLobby(isHost);
 }
 
@@ -309,7 +353,7 @@ function renderPlay(g, isHost) {
 
   const p = room.players[g.turn], got = g.dice && both(g.dice);
   $('turnText').textContent = g.phase === 'pick' ? tr('Đang chọn lõi') : mine ? tr('Tới lượt bạn') : tr('Lượt của {0}', who);
-  $('hint').textContent = g.phase === 'pick' ? tr('Lượt chọn {0} trên 3', g.offer.no)
+  $('hint').textContent = g.phase === 'pick' ? tr('Lần chọn lõi thứ {0}', +g.offer.no)
     : g.phase === 'pass' ? tr('Đổ được {0}, không có nước đi', got)
     : g.phase === 'strike' ? tr(mine ? 'Vừa áp sát địch. Hạ luôn không?' : 'Đang tính ám sát')
     : mine ? (canRoll ? (g.extra ? tr('Bấm xúc xắc để đổ thêm 1 viên') : g.pl[me].bonus ? tr('Bấm xúc xắc để đổ, còn thêm {0} lần', g.pl[me].bonus) : tr('Bấm xúc xắc để đổ'))
@@ -366,6 +410,20 @@ function renderSeason(g) {
     if (!phone.matches) return toast(`${x.name}: ${x.rule}`, 8000);
     seasonOpen = !seasonOpen; renderSeason(room.game);
   };
+}
+// ---------- Biến cố trên đường: cái đang diễn ra, hoặc còn mấy vòng nữa thì tới ----------
+const sign = x => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${x.icon}"/></svg>`;
+const WAIT = { icon: 'M7 3h10M7 21h10M8 3c0 5 8 6 8 9s-8 4-8 9M16 3c0 5-8 6-8 9s8 4 8 9', color: '#7a5a86' };
+function renderRoad(g) {
+  const r = g?.road, box = $('road');
+  show('road', !!r && !g.over);
+  if (!r) return;
+  const x = r.ev ? EVENTS[r.ev.k] : WAIT, left = r.ev ? r.ev.left : r.next, pick = Math.max(1, g.nextPick - g.round);
+  const what = r.ev ? tr(r.ev.k === 'da' ? 'Đá lăn sau {0} vòng' : 'Còn {0} vòng', +left) : tr('Biến cố sau {0} vòng', +left), core = tr('Lõi mới sau {0} vòng', +pick);
+  box.style.setProperty('--e', x.color);
+  box.dataset.left = left;
+  box.innerHTML = `${sign(x)}<b>${r.ev ? x.name : what}</b><em>${r.ev ? `${what} · ${core}` : core}</em>`;
+  box.onclick = () => toast(r.ev ? `${x.name}: ${x.desc} ${what}. ${core}.` : `${what}. ${core}.`, 7000);
 }
 addEventListener('pointerdown', e => { if (seasonOpen && !e.target.closest('#season')) { seasonOpen = false; renderSeason(room?.game); } });
 phone.addEventListener('change', () => { if (room?.game) renderSeason(room.game); });
@@ -426,7 +484,12 @@ function setWeather(k) {
 }
 $('allSeasons').innerHTML = Object.entries(SEASONS).map(([k, x]) => `<p class="s-${k}"><span>${seasonIcon(k)}</span><span><b>${x.name}, ${x.nick.toLowerCase()}:</b> ${x.rule}</span></p>`).join('');
 
+$('allItems').innerHTML = [...Object.values(EVENTS), ...Object.values(ITEMS)].map(x => `<p><span class="orb" style="--e:${x.color}">${sign(x)}</span><span><b>${x.name}:</b> ${x.desc}</span></p>`).join('');
+
 // ---------- Lõi ----------
+// Món đồ cho dùng ké một lõi: chưa có lõi đó thì gọi theo tên món đồ vừa nhặt.
+const itemOf = id => Object.values(ITEMS).find(x => x.gives === id);
+const borrowed = (g, seat, id) => (g.pl[seat]?.cores.includes(id) ? null : itemOf(id));
 const icon = id => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${CORES[id].icon}"/></svg>`;
 const act = m => { B.clearChoices(); $('act').hidden = true; send(m); };
 function button(html, fn, cls = '') {
@@ -471,9 +534,11 @@ function renderActions(g, mine) {
     if (!g.moves.length) list.push(button(tr('Bỏ lượt'), () => act({ t: 'skip' })));
   }
   for (const u of g.uses) {
-    const b = button(`${icon(u.id)}${CORES[u.id].name}${u.left > 1 ? ' ' + tr('(còn {0})', +u.left) : ''}`, () => useCore(g, u), 'use t' + CORES[u.id].tier);
+    const it = borrowed(g, me, u.id);
+    const b = button(`${it ? sign(it) : icon(u.id)}${(it ?? CORES[u.id]).name}${u.left > 1 ? ' ' + tr('(còn {0})', +u.left) : ''}`, () => useCore(g, u), it ? 'use item' : 'use t' + CORES[u.id].tier);
+    if (it) b.style.setProperty('--e', it.color);
     b.disabled = !u.ready;
-    b.title = CORES[u.id].desc;
+    b.title = (it ?? CORES[u.id]).desc;
     list.push(b);
   }
   box.replaceChildren(...list);
@@ -498,7 +563,25 @@ function useCore(g, u) {
   }
 }
 
-const tell = (id, who = '') => toast(`${who}${CORES[id].name}: ${CORES[id].desc}`, 6000);
+const tell = x => toast(`${x.name}: ${x.desc}`, 6000);
+// Lõi không giới hạn số lượng: cái đang dùng được đứng trước, rồi tới đồ nhặt trên đường; lõi đã hết lượt gom lại khi quá đông.
+const opened = new Set(); // ghế nào đang xem đủ cả lõi đã hết lượt
+function coreChips(g, s, fresh) {
+  const { cores, left } = g.pl[s], old = cores.at(-1), spent = cores.filter(c => left[c] === 0), live = cores.filter(c => left[c] !== 0);
+  const found = Object.keys(left).filter(c => left[c] > 0 && !cores.includes(c) && itemOf(c));
+  const all = live.length + found.length + spent.length, fold = all > 8 && spent.length > 1 && !opened.has(s);
+  const chip = (x, svg, n, cls, fn = () => tell(x)) => {
+    const b = button(svg + (n !== undefined ? `<i>${+n}</i>` : ''), fn, 'core ' + cls);
+    b.title = `${x.name}: ${x.desc}`; b.setAttribute('aria-label', b.title);
+    return b;
+  };
+  const core = c => chip(CORES[c], icon(c), left[c], `t${CORES[c].tier}${left[c] === 0 ? ' spent' : ''}${fresh && c === old ? ' new' : ''}`);
+  const list = [...live.map(core), ...found.map(c => { const x = itemOf(c), b = chip(x, sign(x), left[c], 'item'); b.style.setProperty('--e', x.color); return b; })];
+  if (fold) list.push(chip({ name: tr('Lõi đã dùng hết'), desc: spent.map(c => CORES[c].name).join(', ') }, `+${spent.length}`, undefined, 'more', () => { opened.add(s); renderPlayers(room.game); }));
+  else list.push(...spent.map(core));
+  for (let i = cores.length; i < 3; i++) { const e = document.createElement('span'); e.className = 'core slot'; list.push(e); }
+  return list;
+}
 // Bốn thẻ người chơi ở bốn góc, nằm cạnh đúng chuồng của họ: mình luôn ở góc dưới bên trái.
 const CORNERS = ['pBL', 'pTL', 'pTR', 'pBR'];
 let coresSeen = 0;
@@ -525,14 +608,8 @@ function renderPlayers(g) {
     if (g.domain?.seat === s) { const e = document.createElement('em'); e.textContent = tr('Lãnh địa còn {0} lượt', g.domain.n); head.append(e); }
     const cores = document.createElement('div');
     cores.className = 'pcores';
-    if (g.useCores) for (let i = 0; i < 3; i++) {
-      const c = g.pl[s]?.cores[i];
-      if (!c) { const e = document.createElement('span'); e.className = 'core slot'; cores.append(e); continue; }
-      const left = g.pl[s].left[c], b = button(icon(c) + (left !== undefined ? `<i>${+left}</i>` : ''), () => tell(c), `core t${CORES[c].tier}${left === 0 ? ' spent' : ''}${fresh && i === total - 1 ? ' new' : ''}`);
-      b.title = `${CORES[c].name}: ${CORES[c].desc}`;
-      b.setAttribute('aria-label', b.title);
-      cores.append(b);
-    }
+    if (g.useCores && g.pl[s]) cores.append(...coreChips(g, s, fresh));
+    cores.classList.toggle('many', cores.children.length > 5);
     box.replaceChildren(head, ...(g.useCores ? [cores] : []));
   });
 }

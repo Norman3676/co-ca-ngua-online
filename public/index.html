@@ -84,7 +84,7 @@
       <fieldset id="opts">
         <legend>Kiểu chơi</legend>
         <div class="pick" role="radiogroup" aria-label="Lõi">
-          <button type="button" role="radio" data-opt="cores" data-val="1">Có lõi kiểu TFT</button>
+          <button type="button" role="radio" data-opt="cores" data-val="1">Có lõi, vật phẩm và biến cố</button>
           <button type="button" role="radio" data-opt="cores" data-val="0">Cổ điển, không lõi</button>
         </div>
         <div class="pick" role="radiogroup" aria-label="Số ngựa">
@@ -103,7 +103,6 @@
       <button class="main" id="start">Bắt đầu</button>
     </div>
 
-    <button id="season" hidden></button>
     <article id="pTL" class="pcard" hidden></article>
     </div>
 
@@ -130,6 +129,8 @@
 
     <div id="sideR">
     <article id="pTR" class="pcard" hidden></article>
+    <button id="season" hidden></button>
+    <button id="road" hidden></button>
     <div id="voice">
       <div class="row">
         <button id="voiceJoin">Vào đàm thoại</button>
@@ -159,7 +160,9 @@
     <li><b>Đá ngựa:</b> đi trúng ô có ngựa đối phương thì đá nó về chuồng.</li>
     <li><b>Lên chuồng:</b> phải tới đúng ô cửa chuồng. Từ cửa, đổ mấy lên thẳng bậc đó nếu đường trống. Đang ở bậc nào thì đổ đúng số của bậc kế tiếp mới được lên thêm một bậc.</li>
     <li><b>Thắng:</b> 4 ngựa đứng ở bậc 3, 4, 5, 6. Ván ngắn 2 ngựa thì cần bậc 5 và 6.</li>
-    <li><b>Lõi:</b> đầu ván, vòng 8 và vòng 18, mỗi người chọn 1 trong 3 thẻ, được đổi thẻ 1 lần. Cả bàn luôn cùng một bậc. Bấm vào biểu tượng lõi của ai cũng xem được tác dụng.</li>
+    <li><b>Lõi:</b> đầu ván, vòng 8 và vòng 18, sau đó cứ 12 vòng một lần, mỗi người chọn 1 trong 3 thẻ, được đổi thẻ 1 lần. Không giới hạn số lõi. Lõi đã dùng hết có thể gặp lại để nạp thêm. Cả bàn luôn cùng một bậc. Bấm vào biểu tượng lõi của ai cũng xem được tác dụng.</li>
+    <li><b>Vật phẩm:</b> từ vòng 2, vật phẩm rơi xuống đường đua. Dừng đúng ô thì nhặt được, đi ngang qua thì không. Biểu tượng món đồ hiện trên thẻ của bạn, tới lúc dùng được thì có nút bấm.</li>
+    <li><b>Biến cố:</b> vòng 11 có biến cố đầu tiên, sau đó cứ 8 vòng một lần. Ô bên cạnh tên mùa cho biết còn mấy vòng nữa thì tới.</li>
     <li><b>Bàn 3D:</b> kéo ngang để xoay bàn, bấm xúc xắc giữa bàn để đổ. Máy yếu thì bấm "Bàn: 3D" để đổi sang bàn phẳng, hoặc giảm mức "Hiệu ứng".</li>
     <li><b>Tốc độ:</b> ở mức nhanh, xúc xắc lăn và ngựa nhảy nhanh hơn, luật không đổi. Ai cũng có thể bật "Tự đổ xúc xắc" cho riêng mình; còn lõi bấm được thì nó dừng lại chờ bạn.</li>
     <li><b>Đàm thoại:</b> bấm "Vào đàm thoại" rồi cho phép dùng micro để nói chuyện với cả phòng. Bấm tên ai đó để tắt tiếng họ ở máy bạn. Âm thanh truyền thẳng giữa mọi người, không ghi lại.</li>
@@ -168,6 +171,8 @@
   <h3>Kỳ ngộ bốn mùa</h3>
   <p id="seasonNote">Đầu trận, xúc xắc tứ diện quyết định cả trận chơi trong mùa nào. Đỉnh nào chỉ lên trời là mùa đó. Cứ 8 vòng, bóng cây, đống lá và giường lại dời sang chỗ khác.</p>
   <div id="allSeasons"></div>
+  <h3>Vật phẩm và biến cố trên đường</h3>
+  <div id="allItems"></div>
   <h3>Tất cả các lõi</h3>
   <div id="allCores"></div>
 </details>

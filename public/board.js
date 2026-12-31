@@ -1,5 +1,7 @@
 // Vẽ bàn cờ 15x15 ô bằng SVG và đặt ngựa lên đó.
 import { tr } from './i18n.js';
+import { ITEMS, EVENTS } from './items.js';
+import { T as TIME } from './timing.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 export const COLORS = ['var(--c0)', 'var(--c1)', 'var(--c2)', 'var(--c3)'];
@@ -79,7 +81,7 @@ export function drawBoard(el, mySeat = 0) {
   s += `<circle cx="750" cy="750" r="47" fill="var(--gold)" stroke="var(--ink)" stroke-width="8"/>
     <path d="M750 716l10 22 24 3-18 16 5 24-21-12-21 12 5-24-18-16 24-3z" fill="var(--ink)"/>`;
   plain = s; land = -1; landRun++; seasonId = 0;
-  svg.innerHTML = s + '<defs><clipPath id="landClip"><circle r="0"/></clipPath></defs><g id="domain"></g><g id="zones"></g><g id="links"></g><g id="targets"></g><g id="horses"></g>';
+  svg.innerHTML = s + '<defs><clipPath id="landClip"><circle r="0"/></clipPath></defs><g id="domain"></g><g id="zones"></g><g id="things"></g><g id="links"></g><g id="targets"></g><g id="horses"></g>';
   layerT = svg.querySelector('#targets');
   layerH = svg.querySelector('#horses');
   yards = [...svg.querySelectorAll('.yard')].sort((a, b) => a.dataset.q - b.dataset.q);
@@ -151,6 +153,7 @@ const ensure = (s, h, from, count) => {
 export async function animate(fx, count, fly, on) {
   for (const f of fx) {
     if (f.why === 'clones') continue;
+    if (f.road) { await playRoad(f, fx, on); continue; }
     if (f.why === 'rustle') { on.rustle?.(f); await sleep(380); continue; }
     const el = ensure(f.seat, f.horse, f.from, count);
     layerH.append(el);
@@ -184,6 +187,7 @@ export function resetHorses(seat) {
 // Dấu trên ngựa: số lượt còn sống, mạng phụ, phân thân của mình, dây liên kết, chuồng bị giấu.
 export function decorate(g, my) {
   season(g.season);
+  setRoad(g.road);
   if ((g.domain?.seat ?? -1) !== land || (land >= 0 && !svg.querySelector('#domain').firstChild)) expand(g.domain?.seat ?? -1);
   for (const k in horses) {
     const [s, h] = k.split('-').map(Number), el = horses[k], doom = g.doom[s]?.[h], life = g.lives[s]?.[h], heat = g.season?.k === 'ha' && g.heat[s]?.[h], nap = g.sleep[s]?.[h];
@@ -216,6 +220,53 @@ export function season(s) {
   box.innerHTML = !s ? '' : s.k === 'ha' ? s.cells.map(i => { const [x, y] = at(i); return `<circle cx="${x}" cy="${y}" r="47" fill="#2f8f4e" opacity=".5"/><path d="M${x - 20} ${y + 18}c0-26 14-38 40-38c0 26-14 40-38 38M${x - 20} ${y + 20}l22-22" fill="none" stroke="#e9ffe0" stroke-width="6" stroke-linecap="round"/>`; }).join('')
     : s.k === 'thu' ? s.cells.flatMap(i => { const [x, y] = at(i); return [0, 1, 2, 3, 4, 5, 6].map(n => { const a = n * 2.4 + i, d = n ? 34 : 0; return `<path transform="translate(${x + Math.cos(a) * d} ${y + Math.sin(a) * d}) rotate(${a * 57})" d="M-30 0C-14-26 14-26 32 0C14 26-14 26-30 0ZM-30 0H20" fill="${['#ffd449', '#f5b52c', '#ffe27a', '#e88d22'][(n + i) % 4]}" stroke="#a8641c" stroke-width="3"/>`; }); }).join('')
     : s.k === 'dong' ? s.cells.filter((_, n) => n % 2 === 0).map((_, n) => { const [a, b] = [at(s.cells[n * 2]), at(s.cells[n * 2 + 1])], flat = a[1] === b[1], cx = (a[0] + b[0]) / 2, cy = (a[1] + b[1]) / 2, turn = flat ? 0 : cx < 750 ? -90 : 90; return `<g transform="translate(${cx} ${cy}) rotate(${turn})"><rect x="-104" y="-60" width="208" height="120" rx="16" fill="#b97a4b" stroke="var(--ink)" stroke-width="6"/><rect x="-96" y="-52" width="192" height="104" rx="14" fill="#fff6e8"/><rect x="-86" y="-46" width="78" height="34" rx="16" fill="#fff" stroke="#e6cfc0" stroke-width="3"/><rect x="8" y="-46" width="78" height="34" rx="16" fill="#fff" stroke="#e6cfc0" stroke-width="3"/><rect x="-96" y="-6" width="192" height="58" rx="14" fill="#e0566c"/><rect x="-96" y="-8" width="192" height="14" rx="7" fill="#fff2f5"/><path d="M-60 6v46M-20 6v46M20 6v46M60 6v46M-96 30h192" stroke="#ffc9d3" stroke-width="4"/></g>`; }).join('') : '';
+}
+
+// ---------- Vật phẩm và biến cố ----------
+const PORTAL = ['#8f5cf7', '#12b5a2'];
+const cellPx = i => px(view(TRACK[i % 56]));
+const glyph = (x, size = 58) => `<g transform="translate(${-size / 2} ${-size / 2}) scale(${size / 24})"><path d="${x.icon}" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+const token = k => `<circle r="41" fill="${ITEMS[k].color}" stroke="var(--ink)" stroke-width="6"/>${glyph(ITEMS[k])}`;
+const spot2 = (i, html, cls = '') => { const [x, y] = cellPx(i); return `<g class="${cls}" style="transform:translate(${x}px,${y}px)">${html}</g>`; };
+const wildHtml = `<g style="--c:#6d4330">${horseShape}</g>`, rockHtml = '<circle r="58" fill="#9a8a78" stroke="var(--ink)" stroke-width="7"/><path d="M-30 -22l24 10 34-16M-12 34l8-34" fill="none" stroke="#6f6152" stroke-width="8" stroke-linecap="round"/>';
+const restPx = q => { const [a, b] = [cellPx(q * 14), cellPx(q * 14 + 1)]; return [a[0] + (a[0] - b[0]) * .8, a[1] + (a[1] - b[1]) * .8]; };
+function setRoad(r) {
+  const ev = r?.ev, stone = ev?.k === 'da' && restPx(ev.q);
+  svg.querySelector('#things').innerHTML = !r ? '' : r.items.map(i => spot2(i.cell, token(i.k), 'thing')).join('')
+    + (ev?.k === 'cong' ? ev.pairs.flatMap((p, n) => p.map(c => spot2(c, `<circle r="42" fill="#1b0b33" stroke="${PORTAL[n]}" stroke-width="11"/><path d="M0 -4a10 10 0 1 1 -10 10a20 20 0 1 1 26 14" fill="none" stroke="${PORTAL[n]}" stroke-width="7" stroke-linecap="round"/>`))).join('') : '')
+    + (stone ? Array.from({ length: 12 }, (_, i) => spot2(ev.q * 14 + 1 + i, '<path d="M0 -28L30 24H-30Z" fill="#ff8a1f" stroke="var(--ink)" stroke-width="6" stroke-linejoin="round"/><path d="M0 -10V6M0 15v1" stroke="var(--ink)" stroke-width="7" stroke-linecap="round"/>')).join('') + `<g id="rock" style="transform:translate(${stone[0]}px,${stone[1]}px)">${rockHtml}</g>` : '')
+    + (ev?.k === 'hoang' ? spot2(ev.cell, wildHtml, 'wild') : '');
+}
+async function playRoad(f, fx, on) {
+  const box = svg.querySelector('#things'), R = TIME.road, add = html => { box.insertAdjacentHTML('beforeend', html); return box.lastElementChild; };
+  const walk = async (el, cells, ms) => { el.style.transition = `transform ${ms}ms linear`; void el.getBoundingClientRect(); for (const c of cells) { const [x, y] = cellPx(c); el.style.transform = `translate(${x}px,${y}px)`; on.step?.(c); await sleep(ms); } };
+  if (f.why === 'drop') {
+    const at = fx.indexOf(f), same = [];
+    for (let i = at; fx[i]?.road && fx[i].why === 'drop'; i++) same.push(fx[i]);
+    add(spot2(f.cell, `<g class="fall">${token(f.k)}</g>`, 'thing'));
+    if (fx[at - 1]?.road && fx[at - 1].why === 'drop') return; // cả loạt rơi cùng lúc
+    on.road?.(f, same);
+    return void await sleep(same.length > 1 ? 60 : R.drop);
+  }
+  on.road?.(f);
+  if (f.why === 'loot') {
+    const [x, y] = cellPx(f.cell), n = f.got.length;
+    [...box.querySelectorAll('.thing')].filter(e => e.style.transform.replace(/\s/g, '') === `translate(${x}px,${y}px)`).forEach(e => e.remove());
+    const el = document.createElementNS(NS, 'g');
+    el.style.transform = `translate(${x}px,${y}px)`;
+    el.innerHTML = `<g class="taken">${f.got.map((k, i) => `<g transform="translate(${(i - (n - 1) / 2) * 96} 0)">${token(k)}</g>`).join('')}</g>`;
+    svg.append(el);
+    await sleep(R.loot + (n > 1 ? R.more : 0));
+    el.remove();
+  } else if (f.why === 'gallop') {
+    const el = box.querySelector('.wild');
+    if (el) await walk(el, Array.from({ length: f.n }, (_, i) => f.from + i + 1), R.gallop / f.n);
+  } else if (f.why === 'roll') {
+    const el = box.querySelector('#rock') ?? add(`<g id="rock">${rockHtml}</g>`);
+    await walk(el, Array.from({ length: 14 }, (_, i) => f.q * 14 + i), R.roll / 14);
+    setRoad(null);
+  } else if (f.why === 'event') await sleep(R.event);
+  else { box.querySelector('.wild')?.remove(); await sleep(R.gone); }
 }
 
 // Bành trướng lãnh địa: một bản sao của bàn cờ, tô toàn màu của đội, lộ dần qua vòng tròn loang từ chuồng.

@@ -5,6 +5,7 @@ import { tr } from './i18n.js';
 import { T as TIME, hits as strikes } from './timing.js';
 import { islandGeometry } from './island.js';
 import { makeSeasons } from './seasons3d.js';
+import { makeRoad } from './road3d.js';
 import { SEASONS } from './seasons.js';
 
 const PAINT = [0xe2383f, 0x2470d8, 0x1c9a53, 0xeda900];
@@ -74,8 +75,8 @@ function merge(parts) {
   return g;
 }
 
-function horseGeometry(paint, nap = false) { // nap: mắt nhắm, má hồng, mũ ngủ
-  const dark = new T.Color(paint).lerp(new T.Color(INK), .62);
+function horseGeometry(paint, nap = false, hair) { // nap: mắt nhắm, má hồng, mũ ngủ; hair: màu bờm riêng
+  const dark = hair ?? new T.Color(paint).lerp(new T.Color(INK), .62);
   const ball = (r, x, y, z, sx = 1, sy = 1, sz = 1) => new T.SphereGeometry(r, r > .04 ? 18 : 12, r > .04 ? 12 : 8).scale(sx, sy, sz).translate(x, y, z);
   const ear = z => new T.ConeGeometry(.062, .2, 10).scale(1, 1, .75).rotateX(z * 2.2).rotateZ(.18).translate(-.01, 1.13, z);
   const base = [[0, 0], [.37, 0], [.385, .03], [.385, .075], [.36, .11], [.3, .13], [.29, .16], [.27, .19], [.2, .21], [0, .21]];
@@ -297,6 +298,7 @@ export async function start(stage, { motion = () => 2, onLost } = {}) {
     sparksLive = stepSparks(dt);
     shake = max(0, shake - dt * 1.6);
     pose();
+    road.pose(dt);
     drawLinks();
     aim();
     gl.render(scene, cam);
@@ -464,6 +466,9 @@ export async function start(stage, { motion = () => 2, onLost } = {}) {
   const seasons = makeSeasons({ scene, world, merge, slab, roundRect, tween, still, full, burst, redraw, sun, sea, out, springy, zoom: () => {},
     floor: [mat.cream, mat.white, mat.inst, ...mat.yard], cellOf: i => cellAt(TRACK[i]), tint: t => tint(t) });
 
+  const road = makeRoad({ world, merge, slab, loft, mat: mat.horse, tween, wait, still, burst, redraw, out, springy, jolt, shockwave, dust,
+    above: (p, y) => above(p, y), zoomTo: (...a) => zoomTo(...a), cellOf: i => cellAt(TRACK[i]), horses: () => horses, wildGeometry: (c, hair) => horseGeometry(c, false, hair) });
+
   // ---------- Bàn cờ ----------
   let inkOn = q => q === 3, called = [];
   let cells = null, board = null, rims = [], names = [], marks = [], drawn = null, quiet = false, nowSeat = -1;
@@ -526,6 +531,7 @@ export async function start(stage, { motion = () => 2, onLost } = {}) {
     }
     drawn = to;
     seasons.refresh();
+    road.set(null); // decorate() bày lại ngay sau đó
     setDice(null);
     redraw();
   }
@@ -768,7 +774,8 @@ export async function start(stage, { motion = () => 2, onLost } = {}) {
 
   async function die(h, f, count, on) { // chết: bị đá thì bay lộn nhào về chuồng, còn lại thì gục xuống rồi hiện lại ở chuồng
     const p = h.root.position.clone(), home = place(f.seat, f.horse, -1, count);
-    if (f.why === 'kick') {
+    if (f.why === 'kick' || f.why === 'hoang') {
+      if (f.why === 'hoang') { on.hit?.(); jolt(.5); pow(p, tr('BỐP!')); }
       burst(above(p, .6), [PAINT[f.seat], GOLD, 0xffffff], 26, { speed: 4.5, up: 4 });
       zoomTo(null, 0, 700);
       const trail = setInterval(() => burst(above(h.root.position, h.lift + .5), [PAINT[f.seat], 0xffffff], 2, { speed: .4, up: .3, g: 1, size: .12, life: .5 }), 35);
@@ -809,6 +816,7 @@ export async function start(stage, { motion = () => 2, onLost } = {}) {
     for (let i = 0; i < fx.length; i++) {
       const f = fx[i], next = fx[i + 1];
       if (f.why === 'clones') continue;
+      if (f.road) { i = await road.play(fx, i, on); continue; }
       if (f.why === 'rustle') { on.rustle?.(f); await seasons.rustle(); continue; }
       if (f.why === 'huydiet' && !(f.to >= 0 && f.to !== null)) { // cả bàn nổ cùng lúc
         const all = [f];
@@ -875,6 +883,23 @@ export async function start(stage, { motion = () => 2, onLost } = {}) {
         burst(above(h.root.position, .5), [PURPLE, INK, 0xd9a6ec], 22, { g: 2 });
         await arc(h, goal, 620, 2.4, 1);
         dust(goal, true); press(f.seat, f.to); squash(h);
+      } else if (f.why === 'cong') { // chui xuống cổng này, trồi lên ở cổng kia
+        const p = h.root.position.clone(), glow = [0x8f5cf7, 0x12b5a2, 0xffffff];
+        burst(above(p, .3), glow, 18, { speed: 1.4, up: 3, g: 2 });
+        await tween(280, (k, t) => { h.root.rotation.y += .35; h.lift = -.5 * k; h.mesh.scale.setScalar(max(.001, 1 - t)); }, t => t * t);
+        h.root.position.copy(goal);
+        burst(above(goal, .3), glow, 26, { speed: 1.8, up: 4, g: 3 }); press(f.seat, f.to);
+        await tween(320, (k, t) => { h.lift = .9 * sin(t * PI); h.mesh.scale.setScalar(max(.001, springy(t))); });
+        h.lift = 0; h.mesh.scale.setScalar(1);
+      } else if (f.why === 'da') { // đá lăn hất lùi lại
+        dust(h.root.position.clone(), true);
+        await arc(h, goal, 520, 1.5, -1);
+        dust(goal, true); press(f.seat, f.to); squash(h);
+      } else if (f.why === 'gio') { // gió nâng đi một mạch
+        look(h, goal);
+        const trail = setInterval(() => burst(above(h.root.position, h.lift + .3), [0x3fb8b0, 0xd6fbf6, 0xffffff], 3, { speed: .5, up: .5, g: .5 }), 35);
+        await arc(h, goal, 580, 1.3, 0, inOut);
+        clearInterval(trail); dust(goal); press(f.seat, f.to); squash(h);
       } else { // ra quân miễn phí, đi theo liên kết
         const free = f.from === null || f.from < 0, tint = free ? [GOLD, 0xffffff] : [PURPLE, 0xd9a6ec];
         look(h, goal);
@@ -960,6 +985,7 @@ export async function start(stage, { motion = () => 2, onLost } = {}) {
   let masks = [], links = [];
   function decorate(g, my) {
     setLand(g.domain?.seat ?? -1);
+    road.set(g.road);
     seasons.set(g.season, true); // cảnh chuyển mùa đã phát ở season(); đây chỉ để khớp lại khi bị bỏ qua
     const beds = {};
     for (const k in horses) { const h = horses[k]; if (g.sleep[h.seat]?.[h.horse]) (beds[(h.pos + h.seat * 14) % 56] ??= []).push(h); }

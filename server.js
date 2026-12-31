@@ -222,7 +222,7 @@ class Room {
     // Người đi đầu luân phiên qua từng ván.
     const first = active.find(s => s > this.lastFirst) ?? active[0];
     this.lastFirst = first;
-    this.game = G.newGame(active, this.opts, first);
+    this.game = G.newGame(active, { ...this.opts, road: this.opts.cores }, first); // chơi cổ điển thì không có vật phẩm và biến cố
     this.commit({ type: 'start' }, 300 + T.d4 + T.season); // tung xúc xắc tứ diện rồi mùa mới tới
   }
 

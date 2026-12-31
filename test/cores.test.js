@@ -274,7 +274,7 @@ test('Bành trướng lãnh địa: cái sau đè cái trước; đổi màu th�
   assert.equal(G.uses(g, 0).find(u => u.id === 'lanhdia').ready, false, 'không còn ngựa trong chuồng');
 });
 
-test('lượt chọn: đầu ván, vòng 8, vòng 18; cùng bậc; đổi thẻ một lần', () => {
+test('lượt chọn: đầu ván, vòng 8, vòng 18, rồi cứ 12 vòng một lần; đổi thẻ một lần', () => {
   const g = G.newGame([0, 1, 2, 3], { exit: '16', count: '4', cores: '1' }, 1);
   const at = [];
   let t = 0;
@@ -291,7 +291,9 @@ test('lượt chọn: đầu ván, vòng 8, vòng 18; cùng bậc; đổi thẻ 
     }
     assert.notEqual(g.phase, 'pick');
   }
-  assert.deepEqual(at, [0, 8, 18]);
+  assert.ok(at.length > 4);
+  assert.deepEqual(at, at.map((_, i) => G.pickRound(i)));
+  assert.deepEqual(at.slice(0, 5), [0, 8, 18, 30, 42]);
   assert.ok(g.over);
 });
 
