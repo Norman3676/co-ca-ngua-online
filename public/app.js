@@ -211,6 +211,8 @@ async function playEvent({ ev, you, room: next }) {
     await B.expand(ev.seat);
   }
   if (ev.id === 'xoaybai') { beep(300, 300, 'sine', .12, 2); if (ev.seat === me || ev.target === me) toast(tr('Bạn đổi màu cờ, giờ cầm quân {0}', COLOR_NAMES[you])); await sleep(600); }
+  const mine = g.fx.find(f => f.seat === me && f.why === 'move'); // cưỡi luôn con vừa đi
+  if (mine) { mount = mine.horse; saddleUp(); }
   await B.animate(g.fx, g.count, ev.fly, {
     rustle: f => { rustled?.remove(); rustled = feed(tr('Có tiếng xào xạc trong đống lá: ngựa của {0}', nameOf(f.seat)), f.seat); for (let i = 0; i < 5; i++) beep(900 + Math.random() * 1400, 60, 'sawtooth', .025, .6, i * 80); },
     hit: () => { beep(150, 260, 'sawtooth', .22, .3); beep(70, 320, 'square', .16, .5); beep(900, 90, 'square', .06, .4); },
@@ -298,6 +300,7 @@ function render() {
   B.placeHorses(g ? g.horses : room.players.map(p => p && Array(+room.opts.count).fill(-1)), +room.opts.count);
   B.clearChoices();
   if (g) B.decorate(g, me);
+  saddleUp(g);
   renderPlayers(g);
   renderSeason(g);
   renderRoad(g);
@@ -342,6 +345,25 @@ function renderLobby(isHost) {
   $('start').textContent = slow ? tr(isHost ? 'Đang hỏi {0}. Bấm để bắt đầu luôn' : 'Đang chờ {0}', slow) : !isHost ? tr('Chờ chủ phòng bắt đầu') : n < 2 ? tr('Cần ít nhất 2 người') : tr('Bắt đầu với {0} người', n);
 }
 
+// ---------- Góc nhìn ngựa: ngồi lên lưng hoặc nhìn bằng mắt con ngựa của mình (chỉ có trên bàn 3D) ----------
+const VIEWS = { '': 'Góc nhìn: toàn bàn', lung: 'Góc nhìn: lưng ngựa', mat: 'Góc nhìn: mắt ngựa' };
+let view = store(localStorage, 'view') ?? '', pull = store(localStorage, 'pull') !== 'off', mount = -1; // mount: con đang cưỡi
+if (!(view in VIEWS)) view = '';
+function saddleUp(g = room?.game) {
+  const own = g?.horses[me], can = !!own && !!B.ride && !g.over && g.phase !== 'wait' && !g.rank.includes(me), on = can && view !== '';
+  const racing = p => p !== null && p >= 0 && p <= 55, best = f => own.reduce((a, p, h) => (p !== null && f(p) && (a < 0 || p > own[a]) ? h : a), -1);
+  if (on && !(own[mount] != null && (racing(own[mount]) || best(racing) < 0))) mount = Math.max(0, best(racing) >= 0 ? best(racing) : best(() => true)); // về tới chuồng thì sang con còn đang chạy
+  show('view', can); show('pull', on); show('mount', on && own.filter(p => p !== null).length > 1);
+  $('view').textContent = tr(VIEWS[view]);
+  $('pull').textContent = tr(pull ? 'Lùi ra khi chọn: bật' : 'Lùi ra khi chọn: tắt');
+  $('pull').setAttribute('aria-pressed', pull);
+  document.body.dataset.ride = on ? view : '';
+  B.ride?.({ mode: on ? view : '', seat: me, horse: mount, out: pull, hold: peeking });
+}
+$('view').onclick = () => { const all = Object.keys(VIEWS); view = all[(all.indexOf(view) + 1) % all.length]; store(localStorage, 'view', view); saddleUp(); };
+$('pull').onclick = () => { pull = !pull; store(localStorage, 'pull', pull ? 'on' : 'off'); saddleUp(); };
+$('mount').onclick = () => { const own = room.game.horses[me]; do mount = (mount + 1) % own.length; while (own[mount] === null); saddleUp(); };
+
 let clockTimer;
 function renderPlay(g, isHost) {
   const left = room.left && Math.max(1, room.end - performance.now());
@@ -366,7 +388,7 @@ function renderPlay(g, isHost) {
     : !p?.online ? tr('Đang vắng, máy sẽ đi hộ')
     : g.phase === 'move' ? tr('Đổ được {0}, đang chọn ngựa', got) : tr(me < 0 ? 'Bạn đang xem ván này' : 'Đang đổ xúc xắc');
   const auto = g.moves.length === 1 && !g.reroll && !g.parts;
-  if (mine && g.phase === 'move' && !auto) B.setMoves(me, g.moves, m => act({ t: 'move', horse: m.horse, to: m.to }));
+  if (mine && g.phase === 'move' && !auto) B.setMoves(me, g.moves, m => { mount = m.horse; act({ t: 'move', horse: m.horse, to: m.to }); saddleUp(); });
   if (canRoll) B.armDie?.(roll);
   renderActions(g, mine);
   renderAuto(g, canRoll);
@@ -770,7 +792,7 @@ function announce(seat, id) {
   $('banner').replaceChildren(d);
   setTimeout(() => d.remove(), 1700);
 }
-$('peek').onclick = () => { peeking = !peeking; renderPick(room?.game?.offer); };
+$('peek').onclick = () => { peeking = !peeking; renderPick(room?.game?.offer); saddleUp(); };
 $('redraw').onclick = () => send({ t: 'redraw' });
 $('allCores').replaceChildren(...TIERS.map((name, t) => {
   const box = document.createElement('div');
@@ -811,7 +833,7 @@ function showHome() {
   $('homeText').textContent = invited ? tr('Bạn được mời vào phòng {0}. Nhập tên rồi vào chơi thôi.', invited)
     : tr('Tạo phòng, gửi link cho bạn bè, rồi đua ngựa về chuồng. Chơi 2 đến 4 người, thiếu người thì thêm máy.');
   $('go').textContent = invited ? tr('Vào phòng {0}', invited) : tr('Tạo phòng mới');
-  renderPick(null); renderAsk(null); setWeather('');
+  renderPick(null); renderAsk(null); setWeather(''); saddleUp(null);
   B.drawBoard($('board'), 0); boardSeat = null;
   B.placeHorses([[20, 59, -1, 3], [-1, 9, 57, -1], [-1, -1, 23, 60], [58, -1, 11, 36]]);
 }
@@ -852,7 +874,10 @@ $('start').onclick = $('rematch').onclick = () => send({ t: 'start' });
 $('toLobby').onclick = () => send({ t: 'lobby' });
 const roll = () => { if ($('die').disabled) return; $('die').disabled = true; send({ t: 'roll' }); };
 $('die').onclick = roll;
-addEventListener('keydown', e => { if (e.key === ' ' && !e.target.closest('input,button,summary,a')) { e.preventDefault(); roll(); } });
+addEventListener('keydown', e => {
+  if (e.key === ' ' && !e.target.closest('input,button,summary,a')) { e.preventDefault(); roll(); }
+  if (e.key.toLowerCase() === 'v' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest('input,textarea') && !$('view').hidden) $('view').click();
+});
 $('chatForm').onsubmit = e => { e.preventDefault(); const t = $('chatText'); if (t.value.trim()) send({ t: 'chat', text: t.value }); t.value = ''; };
 $('quick').append(...QUICK.map(t => {
   const b = document.createElement('button');

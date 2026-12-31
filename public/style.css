@@ -537,6 +537,13 @@ body[data-view=play] #rules:not([open]) { display: none; } /* mở bằng nút L
 }
 #share { width: 100%; margin-top: 10px; }
 #inApp { padding: 10px 14px; border: 3px solid var(--ink); border-radius: 14px; background: var(--paper); font-size: 14.5px; }
+/* ---------- Góc nhìn ngựa ---------- */
+#boardTools { flex-wrap: wrap; justify-content: flex-end; max-width: 100%; }
+body[data-view=play] #boardTools { z-index: 2; padding: 8px; }
+#boardTools #view:not([aria-hidden]) { font-weight: 700; }
+#boardTools #pull[aria-pressed=false] { opacity: .75; }
+@media (max-width: 600px) { body[data-view=play] #boardTools { flex-direction: column-reverse; align-items: flex-end; } #boardTools button { min-height: 38px; font-size: 13px; } }
+body[data-ride]:not([data-ride=""]) #weather s { display: none; } /* gợn nước chỉ hợp khi nhìn bàn từ trên xuống */
 /* ---------- Vật phẩm và biến cố trên đường ---------- */
 #road { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 0 9px; align-items: center; width: 100%; min-height: 0; padding: 6px 12px; text-align: left; border: 3px solid var(--ink); border-radius: 16px; background: color-mix(in srgb, var(--e) 20%, #fff); }
 #road:hover:not(:disabled) { background: color-mix(in srgb, var(--e) 30%, #fff); }

@@ -290,13 +290,14 @@ export async function start(stage, { motion = () => 2, onLost } = {}) {
     want = false;
     clearTimeout(idle);
     if (level && sharp && last) resize(false); // bắt đầu chuyển động lại: về mức nét máy chạy kịp
-    const dt = min(.05, (now - last) / 1000 || 0);
+    const dt = min(.05, (now - last) / 1000 || 0), real = last ? min(.25, (now - last) / 1000) : .016; // real: máy vẽ chậm thì máy quay vẫn lướt đúng thời gian
     // Máy yếu: giảm độ nét, rồi bỏ bóng đổ.
     if (last && now - last < 400) { slow = slow ? slow * .93 + (now - last) * .07 : now - last; if (++run > 24 && slow > 23) { run = 8; lighten(); } } // bỏ qua mấy khung đầu vốn hay giật
     last = now; clock = now / 1000;
     for (const tw of [...tweens]) tw(performance.now());
     sparksLive = stepSparks(dt);
     shake = max(0, shake - dt * 1.6);
+    rideStep(real);
     pose();
     road.pose(dt);
     drawLinks();
@@ -305,7 +306,7 @@ export async function start(stage, { motion = () => 2, onLost } = {}) {
     placeHits();
     const naps = full() && !document.hidden && Object.values(horses).some(h => h.bed);
     if (naps && !tweens.size && !sparksLive) setTimeout(redraw, 90); // ngựa thở: vẽ chậm cho nhẹ máy
-    if (tweens.size || sparksLive || shake || (picks.length && !still())) redraw();
+    if (tweens.size || sparksLive || shake || ride.live || (picks.length && !still())) redraw();
     else { last = 0; slow = 0; run = 0; if (!sharp) idle = setTimeout(() => { if (!want && !tweens.size) { resize(true); redraw(); } }, 220); }
   }
   // Độ nét: vẽ lớn hơn màn hình rồi thu lại. Đang chuyển động mà máy hụt hơi thì hạ dần, đứng yên thì vẽ lại một khung nét nhất.
@@ -346,17 +347,75 @@ export async function start(stage, { motion = () => 2, onLost } = {}) {
       for (const [r, u, f] of flat) { const z = (d - f) * tan; x = max(x, abs(r) / z / aspect); y0 = min(y0, u / z); y1 = max(y1, u / z); }
       if (x > .985 || (y1 - y0) / 2 > .975) lo = d; else { hi = d; mid = d; cy = (y0 + y1) / 2; }
     }
-    const z = eye.zoom, target = eye.focus.clone().multiplyScalar(z);
+    const z = eye.zoom, target = eye.focus.clone().multiplyScalar(z), r = ride.k;
     cam.position.copy(back).multiplyScalar((mid ?? hi) * (1 - .4 * z)).add(target);
-    if (shake) cam.position.add(V((random() - .5) * shake, (random() - .5) * shake, (random() - .5) * shake));
+    cam.fov = 26; cam.near = 1;
+    if (r > 0) { // nhập vào góc nhìn của ngựa: trượt dần từ góc nhìn toàn bàn sang
+      const s = saddle();
+      cam.position.lerp(s.from, r); target.lerp(s.to, r); cam.fov = lerp(26, s.fov, r); cam.near = .08;
+    }
+    if (shake) { const n = shake * (1 - .7 * r); cam.position.add(V((random() - .5) * n, (random() - .5) * n, (random() - .5) * n)); }
     cam.up.set(0, 1, 0);
     cam.lookAt(target);
     cam.updateProjectionMatrix();
-    cam.projectionMatrix.elements[9] += cy * (1 - z) * H / CH;
+    cam.projectionMatrix.elements[9] += cy * (1 - z) * (1 - r) * H / CH;
     cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     cam.updateMatrixWorld();
-    const k = max(0, min(1, (cos(az) - .15) / .35)); // xoay ra sau lưng cây thì cây lùi đi, khỏi che bàn
+    const k = r > 0 ? 1 : max(0, min(1, (cos(az) - .15) / .35)); // xoay ra sau lưng cây thì cây lùi đi, khỏi che bàn
     seasons.tree.visible = k > 0; seasons.tree.scale.setScalar(max(.001, k)); seasons.tree.position.set(0, -.5 * (1 - k), -10 * (1 - k));
+  }
+  // ---------- Góc nhìn ngựa ----------
+  // up, back: máy quay cao và lùi sau con ngựa bao nhiêu; ahead, drop: nhìn về phía trước bao xa, cúi xuống bao nhiêu; lag: bám trễ mấy giây cho êm.
+  const SEATS = {
+    lung: { up: 2.35, back: 1.55, ahead: 3.4, drop: 1.65, fov: 60, lag: .2 }, mat: { up: 1.62, back: .05, ahead: 4, drop: 1.6, fov: 72, lag: .13 },
+    lungTall: { up: 3.1, back: 2.5, ahead: 2.6, drop: 2.5, fov: 70, lag: .2 }, matTall: { up: 1.78, back: .1, ahead: 3.2, drop: 1.9, fov: 84, lag: .13 }, // màn hình dọc
+  };
+  // u, k: đã nhập vào ngựa tới đâu (0 toàn bàn, 1 trên ngựa); wide: đang lùi ra để chọn nước; x, z, a: chỗ đứng và hướng đang lướt tới.
+  const ride = { mode: '', key: '', out: true, hold: false, wide: false, u: 0, k: 0, yaw: 0, pitch: 0, x: 0, z: 0, a: 0, vx: 0, vz: 0, va: 0, rise: 0, live: false };
+  let herd = 4; // số ngựa mỗi bên
+  const riding = (seat, horse) => !!ride.mode && ride.key === `${seat}-${horse}`;
+  // Hướng đi của con ngựa: từ ô đang đứng tới ô kế tiếp; trong chuồng thì ngó ra cổng.
+  function heading(seat, horse, pos) {
+    const yard = pos === null || pos < 0, p = yard ? -1 : min(pos, 60), d = place(seat, horse, yard ? 0 : p + 1, herd).sub(place(seat, horse, p, herd));
+    return atan2(d.x, d.z);
+  }
+  // Đuổi theo êm như lò xo: không giật, không vượt quá.
+  function chase(now, to, v, lag, dt) {
+    const w = 2 / lag, x = w * dt, e = 1 / (1 + x + .48 * x * x + .235 * x ** 3), d = now - to, t = (v + w * d) * dt;
+    return [to + (d + t) * e, (v - w * t) * e];
+  }
+  function rideStep(dt) {
+    const h = horses[ride.key], goal = ride.mode && h && !ride.wide && !ride.hold ? 1 : 0;
+    ride.live = false;
+    if (!goal && !ride.u) return;
+    if (h) {
+      const p = h.root.position, a = heading(h.seat, h.horse, h.at ?? h.pos), s = SEATS[ride.mode] ?? SEATS.lung;
+      if (!ride.u || still()) Object.assign(ride, { x: p.x, z: p.z, a, vx: 0, vz: 0, va: 0, rise: 0 });
+      else {
+        const far = hypot(p.x - ride.x, p.z - ride.z), lag = s.lag + min(.3, far * .05); // sang con khác thì bay chậm lại
+        [ride.x, ride.vx] = chase(ride.x, p.x, ride.vx, lag, dt); [ride.z, ride.vz] = chase(ride.z, p.z, ride.vz, lag, dt);
+        const turn = atan2(sin(a - ride.a), cos(a - ride.a));
+        [ride.a, ride.va] = chase(ride.a, ride.a + turn, ride.va, .3, dt);
+        ride.rise = lerp(ride.rise, min(4, max(0, far - 2) * .5), min(1, dt * 5)); // đường bay dài thì nhấc cao lên cho khỏi đâm vào ngựa khác
+        ride.live = far > .004 || abs(turn) > .003 || ride.rise > .01 || abs(ride.vx) + abs(ride.vz) + abs(ride.va) > .01;
+      }
+    }
+    ride.u = still() ? goal : max(0, min(1, ride.u + (goal ? dt : -dt) / .75));
+    ride.k = inOut(ride.u);
+    if (ride.u !== goal) ride.live = true;
+  }
+  function saddle() {
+    const m = ride.mode || ride.last || 'lung', s = SEATS[H > W * 1.1 ? m + 'Tall' : m], h = horses[ride.key], base = h ? floorAt(h.at ?? h.pos) : .1;
+    const a = ride.a + ride.yaw, fx = sin(a), fz = cos(a), y = base + s.up + ride.rise;
+    return { from: V(ride.x - fx * s.back, y, ride.z - fz * s.back), to: V(ride.x + fx * s.ahead, y - s.drop + ride.pitch * 3 - ride.rise * .5, ride.z + fz * s.ahead), fov: s.fov };
+  }
+  // mode: '' toàn bàn, 'lung' ngồi trên lưng, 'mat' nhìn bằng mắt ngựa; out: lùi ra khi chọn nước; hold: tạm lùi ra (đang xem bàn cờ).
+  function rideAs({ mode = '', seat = 0, horse = 0, out: back = true, hold = false } = {}) {
+    const key = mode ? `${seat}-${horse}` : ride.key, moved = key !== ride.key || !mode !== !ride.mode, was = horses[ride.key];
+    if (mode) ride.last = mode;
+    Object.assign(ride, { mode, key, out: back, hold, wide: back && picks.some(p => p.pull) });
+    if (moved) for (const h of [was, horses[key]]) if (h && !h.bed) turnTo(h, facing(h.seat, h.horse, h.pos, herd), 300);
+    redraw();
   }
   const zoomTo = (p, k, ms) => { // phóng tới chỗ đánh nhau; mức nhẹ thì đứng yên
     if (!full() && !eye.zoom) return;
@@ -386,17 +445,25 @@ export async function start(stage, { motion = () => 2, onLost } = {}) {
 
   // Kéo để xoay. Ngón tay kéo dọc vẫn cuộn trang.
   let drag = null, turned = false;
-  stage.addEventListener('pointerdown', e => { if (e.button === 0) { drag = { x: e.clientX, y: e.clientY, az: eye.az, tilt: eye.tilt, on: false, id: e.pointerId, mouse: e.pointerType === 'mouse' }; turned = false; } });
+  stage.addEventListener('pointerdown', e => { if (e.button === 0) { drag = { x: e.clientX, y: e.clientY, az: eye.az, tilt: eye.tilt, yaw: ride.yaw, pitch: ride.pitch, on: false, id: e.pointerId, mouse: e.pointerType === 'mouse' }; turned = false; } });
   stage.addEventListener('pointermove', e => {
     if (!drag || e.pointerId !== drag.id) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-    if (!drag.on) { if (hypot(dx, drag.mouse ? dy : 0) < 8) return; drag.on = turned = eye.moved = true; stage.setPointerCapture(e.pointerId); stage.classList.add('turning'); }
+    if (!drag.on) { if (hypot(dx, drag.mouse ? dy : 0) < 8) return; drag.on = turned = true; if (ride.k < .5) eye.moved = true; stage.setPointerCapture(e.pointerId); stage.classList.add('turning'); }
+    if (ride.k >= .5) { // đang cưỡi ngựa: ngó quanh, thả tay thì nhìn lại phía trước
+      ride.yaw = max(-2.8, min(2.8, drag.yaw - dx / W * 3.2));
+      if (drag.mouse) ride.pitch = max(-.5, min(.7, drag.pitch - dy / H * 1.6));
+      return redraw();
+    }
     eye.az = drag.az - dx / W * 3.4;
     if (drag.mouse) eye.tilt = max(.42, min(1.5, drag.tilt + dy / H * 1.6));
     stage.dispatchEvent(new CustomEvent('viewchange', { detail: true }));
     redraw();
   });
-  const drop = () => { drag = null; stage.classList.remove('turning'); };
+  const drop = () => {
+    if (drag?.on && (ride.yaw || ride.pitch)) { const y = ride.yaw, p = ride.pitch; tween(600, k => { if (drag?.on) return; ride.yaw = y * (1 - k); ride.pitch = p * (1 - k); }, inOut); }
+    drag = null; stage.classList.remove('turning');
+  };
   stage.addEventListener('pointerup', drop);
   stage.addEventListener('pointercancel', drop);
   stage.addEventListener('click', e => { if (turned) { turned = false; e.stopPropagation(); e.preventDefault(); } }, true);
@@ -588,6 +655,7 @@ export async function start(stage, { motion = () => 2, onLost } = {}) {
   // root: chỗ đứng; pivot: tâm để xoay khi bay; mesh: thân, co giãn từ chân đế.
   const horses = {};
   const facing = (seat, horse, pos, count) => {
+    if (riding(seat, horse)) return heading(seat, horse, pos) - PI / 2; // đang cưỡi thì nhìn thẳng về phía trước
     if (pos === null || pos < 0) { const c = cellAt(yardCell(seat)); return c.x < 0 ? -.5 : PI + .5; }
     const p = min(pos, 60), a = place(seat, horse, p, count), b = place(seat, horse, p + 1, count);
     const way = atan2(a.z - b.z, b.x - a.x);
@@ -612,7 +680,7 @@ export async function start(stage, { motion = () => 2, onLost } = {}) {
   }
   const settle = (h, pos, count, o) => {
     h.inBed = !!h.bed; leaveBed(h);
-    h.pos = pos;
+    h.pos = h.at = pos;
     h.root.position.copy(place(h.seat, h.horse, pos, count));
     if (o) { h.root.position.x += o[0]; h.root.position.z += o[1]; }
     h.root.scale.setScalar(o ? .84 : 1);
@@ -622,6 +690,7 @@ export async function start(stage, { motion = () => 2, onLost } = {}) {
     if (!h.dropping) h.lift = 0;
   };
   function placeHorses(all, count = 4) {
+    herd = count;
     const seen = new Set(), off = crowd(all);
     let n = 0;
     all.forEach((list, s) => list?.forEach((pos, h) => {
@@ -839,6 +908,7 @@ export async function start(stage, { motion = () => 2, onLost } = {}) {
         const from = f.from ?? -1;
         for (let p = from < 0 ? f.to : from + 1; p <= f.to; p++) { // xuất quân: nhảy thẳng ra cổng
           const b = place(f.seat, f.horse, p, count), end = p === f.to;
+          h.at = p;
           if (from >= 0 && f.to - from > 1 && p <= 55 + (from > 54 ? 0 : 6)) count3(h, p - from);
           if (end && hitting) { await strike(h, foe, b, on); on.hop(p); press(f.seat, p); break; }
           look(h, b);
@@ -855,7 +925,7 @@ export async function start(stage, { motion = () => 2, onLost } = {}) {
         else setTimeout(() => turnTo(h, facing(f.seat, f.horse, f.to, count), 260), 500);
         continue;
       }
-      on.slide(f);
+      on.slide(f); h.at = f.to;
       if (f.why === 'move') { // bay (lõi Random, Nhót)
         look(h, goal);
         const trail = setInterval(() => burst(above(h.root.position, h.lift + .3), [GOLD, 0xc9b6ff], 3, { speed: .5, up: .4, g: 1 }), 40);
@@ -915,6 +985,10 @@ export async function start(stage, { motion = () => 2, onLost } = {}) {
   // Bị động mỗi khung hình: độ cao của ngựa, ngựa được chọn nhún nhẹ, vòng đích thở.
   function pose() {
     for (const k in horses) {
+      const mine = ride.k > .5 && k === ride.key; // con đang cưỡi: giấu dấu trên đầu cho khỏi che mắt
+      horses[k].mesh.visible = !(mine && ride.mode === 'mat' && ride.k > .6);
+      if (horses[k].badge) horses[k].badge.visible = !mine;
+      if (horses[k].step) horses[k].step.visible = !mine;
       const h = horses[k], bob = h.can && !still() ? abs(sin(clock * 4.2)) * .16 : 0;
       if (h.bed) { // nằm nghiêng trên gối, chăn phập phồng theo nhịp thở
         const b = h.bed, air = still() ? 0 : sin(clock * 2.1 + h.seat + h.horse);
@@ -1071,7 +1145,7 @@ export async function start(stage, { motion = () => 2, onLost } = {}) {
   };
   function clearChoices() {
     for (const p of picks) { p.b.remove(); if (p.tip) { p.tip.material.dispose(); world.remove(p.tip); } if (p.ring) { p.ring.material.dispose(); p.ring.removeFromParent(); } if (p.h) p.h.can = false; }
-    picks = []; dieCan = false;
+    picks = []; dieCan = false; ride.wide = false;
     redraw();
   }
   function setMoves(seat, moves, pick) {
@@ -1079,31 +1153,38 @@ export async function start(stage, { motion = () => 2, onLost } = {}) {
     for (const m of moves) {
       const label = moveLabel(seat, m), key = 'h' + m.horse;
       const h = horses[`${seat}-${m.horse}`], far = moves.filter(x => x.horse === m.horse).every(x => x.to <= m.to), p = place(seat, m.horse, m.to);
-      hit('spot', label, () => pick(m), { key, at: p, up: m.kick ? 2.1 : .6, ring: addRing(p, m.kick ? 0xff2e4c : GOLD), tip: pointer(p, m.kick ? 0xff2e4c : GOLD) });
+      hit('spot', label, () => pick(m), { key, at: p, pull: true, up: m.kick ? 2.1 : .6, ring: addRing(p, m.kick ? 0xff2e4c : GOLD), tip: pointer(p, m.kick ? 0xff2e4c : GOLD) });
       if (far && h) { h.can = true; hit('horse', label, () => pick(m), { key, h, ring: addRing(V(), GOLD, h.root) }); }
     }
+    ride.wide = ride.out;
     aim(); placeHits(); // đặt nút đúng chỗ ngay, không chờ khung hình sau
     redraw();
   }
   function chooseHorse(list, label, pick) {
     clearChoices();
-    for (const t of list) { const h = horses[`${t.seat}-${t.horse}`]; if (h) { h.can = true; hit('horse', label, () => pick(t), { h, ring: addRing(V(), 0xff2e4c, h.root) }); } }
+    for (const t of list) { const h = horses[`${t.seat}-${t.horse}`]; if (h) { h.can = true; hit('horse', label, () => pick(t), { h, pull: true, ring: addRing(V(), 0xff2e4c, h.root) }); } }
+    ride.wide = ride.out;
     aim(); placeHits(); // đặt nút đúng chỗ ngay, không chờ khung hình sau
     redraw();
   }
   const screen = v => { v.project(cam); return [(v.x + 1) / 2 * CW - SX, (1 - v.y) / 2 * CH - SY]; };
   function placeHits() {
-    const unit = abs(screen(V(cos(eye.az), 0, -sin(eye.az)))[0] - screen(V())[0]); // một ô rộng bao nhiêu điểm ảnh
+    const side = V().setFromMatrixColumn(cam.matrixWorld, 0), front = V().setFromMatrixColumn(cam.matrixWorld, 2).negate();
+    const wide = (p, w) => abs(screen(p.clone().addScaledVector(side, w))[0] - screen(p.clone())[0]); // w ô ở chỗ đó rộng bao nhiêu điểm ảnh
+    const near = p => p.clone().sub(cam.position).dot(front) < .7; // sau lưng hoặc sát máy quay thì không hiện
     for (const k in horses) {
       const h = horses[k];
       if (!h.tag) continue;
-      const p = h.root.position, head = h.bed ? h.bed.lay : null, [x, y] = screen(V(p.x - (head ? head.x * 2.6 : 0), p.y + (h.tag.kind === 'fire' ? .1 : h.bed ? .7 : 1.25), p.z - (head ? head.z * 2.6 : 0)));
+      const p = h.root.position;
+      if (near(p) || (ride.k > .5 && k === ride.key)) { h.tag.el.style.display = 'none'; continue; }
+      const unit = wide(p, 1), head = h.bed ? h.bed.lay : null, [x, y] = screen(V(p.x - (head ? head.x * 2.6 : 0), p.y + (h.tag.kind === 'fire' ? .1 : h.bed ? .7 : 1.25), p.z - (head ? head.z * 2.6 : 0)));
       h.tag.el.style.cssText = `left:${x}px;top:${y}px;font-size:${unit}px;z-index:${Math.round(y)}`;
     }
     for (const { b, h, at, box } of picks) {
       const p = h ? h.root.position : at, tall = h ? 1.5 : 0, w = box ?? (h ? .82 : .92);
+      if (near(p)) { b.style.display = 'none'; continue; }
       const [x, y0] = screen(V(p.x, p.y + .03, p.z)), [, y1] = screen(V(p.x, p.y + tall, p.z));
-      const px = abs(screen(V(p.x + cos(eye.az) * w, p.y, p.z - sin(eye.az) * w))[0] - x), half = px * .38;
+      const px = wide(V(p.x, p.y, p.z), w), half = px * .38;
       b.style.cssText = `left:${x - px / 2}px;top:${y1 - half}px;width:${px}px;height:${max(px * .76, y0 - y1 + half * 2)}px;z-index:${Math.round(y0) + (h ? 1 : 0)}`;
     }
   }
@@ -1274,7 +1355,7 @@ export async function start(stage, { motion = () => 2, onLost } = {}) {
   fit();
   aim();
   gl.compile(scene, cam);
-  return { drawBoard, setNames, placeHorses, resetHorses, animate, decorate, setMoves, clearChoices, chooseHorse, setDice, throwDice, armDie, cheer, win, resetView, intro, expand, slipDice, throwSeason, season: s => seasons.set(s, false),
+  return { ride: rideAs, drawBoard, setNames, placeHorses, resetHorses, animate, decorate, setMoves, clearChoices, chooseHorse, setDice, throwDice, armDie, cheer, win, resetView, intro, expand, slipDice, throwSeason, season: s => seasons.set(s, false),
     quality: l => { level = l; locked = l !== undefined; level ??= 0; resize(false); redraw(); }, // cố định mức nét khi đo
     stats: () => ({ calls: gl.info.render.calls, tris: gl.info.render.triangles, slow, level, frame: want }) };
 }

@@ -269,6 +269,12 @@ export const EN = {
   'lên bậc {0}': 'climb to step {0}', 'nhót {0} ô': n => `hop ${s(n, 'space')}`, 'đi {0} ô': n => `move ${s(n, 'space')}`,
   'Ngựa {0}: {1}': 'Horse {0}: {1}', 'Ngựa {0}: {1}, đá ngựa đối phương': 'Horse {0}: {1}, kicking an opponent',
 
+  // ---------- Góc nhìn ngựa ----------
+  'Góc nhìn: toàn bàn': 'View: whole board', 'Góc nhìn: lưng ngựa': 'View: on horseback', 'Góc nhìn: mắt ngựa': 'View: horse\'s eyes', 'Đổi ngựa': 'Switch horse',
+  'Lùi ra khi chọn: bật': 'Zoom out to choose: on', 'Lùi ra khi chọn: tắt': 'Zoom out to choose: off',
+  'Góc nhìn ngựa:': 'Horse view:',
+  'trên bàn 3D, bấm nút "Góc nhìn" (hoặc phím V) để ngồi lên lưng ngựa hay nhìn bằng mắt ngựa của mình. Tới lúc chọn nước thì tự lùi ra toàn bàn, tắt được bằng nút bên cạnh. Kéo ngang để ngó quanh.': 'on the 3D board, press the "View" button (or the V key) to ride on your horse\'s back or look through its eyes. The camera pulls back to the whole board when you choose a move; the button next to it turns that off. Drag sideways to look around.',
+
   // ---------- Mời bạn bè ----------
   'Phòng này vừa được mở lại. Ván cũ không còn, nhưng bạn bè bấm link là vào chung được.': 'This room was just reopened. The old game is gone, but friends can still join with the link.',
   'Vào phòng {0} chơi cá ngựa với mình': 'Join me in room {0} for a horse race', 'Gửi link cho bạn bè': 'Send the link to friends',
