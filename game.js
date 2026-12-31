@@ -23,9 +23,9 @@ const DOOM_TURNS = 3;
 export const DOMAIN_TURNS = 5; // Bành trướng lãnh địa kéo dài mấy lượt của người dùng
 // ---------- Kỳ ngộ bốn mùa ----------
 export const SEASONS = ['xuan', 'ha', 'thu', 'dong'];
-// Mỗi trận đúng một mùa. move: bóng cây, đống lá, bàn sưởi dời chỗ sau mấy vòng; slip: % trượt; sleep: số lượt ngủ;
+// Mùa đầu tiên do xúc xắc quyết định, rồi luân phiên Xuân, Hạ, Thu, Đông tới hết ván. len: mỗi mùa mấy vòng; slip: % trượt; sleep: số lượt ngủ;
 // heat: số lượt chịu nắng của ván 2 ngựa và 4 ngựa (ván 4 ngựa mỗi con ít được đi hơn nên chịu được lâu hơn).
-export const SEASON = { move: 8, slip: 20, heat: { 2: 5, 4: 10 }, sleep: 2 };
+export const SEASON = { len: 8, slip: 20, heat: { 2: 4, 4: 5 }, sleep: 2 };
 // ---------- Vật phẩm và biến cố trên đường ----------
 // from: vòng bắt đầu có vật phẩm; few, many: số vật phẩm nằm sẵn trên đường, trước và sau lần chọn lõi thứ ba.
 // first, every: vòng có biến cố đầu tiên, rồi cách mấy vòng một lần; life: cổng và ngựa hoang ở lại mấy vòng; warn: báo trước khi đá lăn.
@@ -55,7 +55,7 @@ export function newGame(activeSeats, opts, firstSeat = activeSeats[0], rand = n 
     phase: 'roll', // pick | roll | move | pass | strike (đang hỏi có Ám sát ngay không)
     strike: null, extra: null, // extra: số viên của lần đổ thêm, null là đổ như thường
     dice: null, moves: [], split: null, fly: false, again: false,
-    season: null, // {k, id, until, cells}: mùa của trận; cells là các ô bóng râm / đống lá / bàn sưởi, dời chỗ ở vòng until
+    season: null, // {k, id, until, cells}: mùa đang diễn ra; cells là các ô bóng râm / đống lá / bàn sưởi; tới vòng until thì sang mùa sau
     heat: per(() => Array(count).fill(0)),    // số lượt đã phơi nắng
     sleep: per(() => Array(count).fill(0)),   // số lượt còn ngủ
     road: null, // {items: [{id, cell, k}], ev: biến cố đang diễn ra, next: vòng có biến cố kế tiếp, at: ngựa vừa tới ô mới, chờ xét}
@@ -432,10 +432,14 @@ function settle(g, k, id) {
   if (k === 'ha') cells = ALL.flatMap(q => { const n = 3 + g.rand(2), o = q * 14 + 1 + g.rand(13 - n); return Array.from({ length: n }, (_, i) => o + i); }); // mỗi góc một bóng cây
   if (k === 'thu') cells = scatter(g, 3, 5); // ba đống lá vàng, mỗi đống 5 ô
   if (k === 'dong') cells = scatter(g, 4, 2); // bốn giường, mỗi giường 2 ô
-  return { k, id, cells, until: k === 'xuan' || !SEASON.move ? null : g.round + SEASON.move };
+  return { k, id, cells, until: g.round + SEASON.len };
 }
+const nextSeason = k => SEASONS[(SEASONS.indexOf(k) + 1) % SEASONS.length];
 function turnSeason(g) {
-  if (g.season?.until && g.round >= g.season.until) g.season = settle(g, g.season.k, g.season.id + 1);
+  if (!g.season?.until || g.round < g.season.until) return;
+  // Hết Hạ thì hết say nắng, hết Đông thì ngựa đang ngủ dậy hết.
+  for (const s of ALL) { g.heat[s]?.fill(0); g.sleep[s]?.fill(0); }
+  g.season = settle(g, nextSeason(g.season.k), g.season.id + 1);
 }
 
 // ---------- Vật phẩm và biến cố ----------
@@ -719,7 +723,7 @@ export function viewFor(g, viewer) {
     doom: ALL.map(s => g.doom[s] && spread(s, g.doom[s].map((d, h) => (covered(s, g.horses[s][h]) ? 0 : d?.n ?? 0)))),
     lives: ALL.map(s => g.lives[s] && !hiding(s) && spread(s, g.lives[s])),
     heat: ALL.map(s => g.heat[s] && spread(s, g.heat[s])), sleep: ALL.map(s => g.sleep[s] && spread(s, g.sleep[s])),
-    season: g.season && { k: g.season.k, id: g.season.id, left: g.season.until && g.season.until - g.round, heat: SEASON.heat[g.count], cells: g.season.cells },
+    season: g.season && { k: g.season.k, next: nextSeason(g.season.k), id: g.season.id, left: g.season.until && g.season.until - g.round, heat: SEASON.heat[g.count], cells: g.season.cells },
     slip: g.slip,
     road: g.road && { items: g.road.items, ev: g.road.ev && { ...g.road.ev, left: g.road.ev.until - g.round }, next: Math.max(1, g.road.next - g.round) },
     domain: g.domain && { ...g.domain },

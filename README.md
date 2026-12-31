@@ -69,7 +69,7 @@ Từ vòng 2, vật phẩm rơi xuống đường đua, ngựa dừng đúng ô 
 
 ## Kỳ ngộ bốn mùa
 
-Trận nào cũng có một mùa, chọn bằng xúc xắc tứ diện tung ở đầu trận. Các con số (tỉ lệ trượt, số lượt chịu nắng, số lượt ngủ...) nằm ở `SEASON` trong `game.js`; tên và lời giải thích ở `public/seasons.js`.
+Xúc xắc tứ diện tung ở đầu trận chọn mùa đầu tiên, rồi cứ 8 vòng lại sang mùa kế tiếp theo thứ tự Xuân, Hạ, Thu, Đông cho tới hết ván. Các con số (tỉ lệ trượt, số lượt chịu nắng, số lượt ngủ...) nằm ở `SEASON` trong `game.js`; tên và lời giải thích ở `public/seasons.js`.
 
 ## Mã nguồn
 

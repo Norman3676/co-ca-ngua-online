@@ -130,8 +130,8 @@ test('trọn ván với đủ mùa, lõi, vật phẩm, biến cố: không tr�
       const cells = {};
       for (const s of [0, 1, 2, 3]) g.horses[s]?.forEach(p => { if (p >= 0 && p <= G.GATE) (cells[G.absCell(s, p)] ??= []).push(s); });
       // Chung ô chỉ được phép trong đống lá, trên giường, với ngựa đang ngủ, hoặc khi lá và giường vừa dời đi chỗ khác.
-      const free = c => ['thu', 'dong'].includes(g.season.k) && (g.season.cells.includes(+c) || g.season.id !== wasId || old[c]?.length > 1
-        || cells[c].some(s => g.horses[s].some((p, h) => p >= 0 && G.absCell(s, p) === +c && g.sleep[s][h])));
+      const free = c => (['thu', 'dong'].includes(g.season.k) && (g.season.cells.includes(+c)
+        || cells[c].some(s => g.horses[s].some((p, h) => p >= 0 && G.absCell(s, p) === +c && g.sleep[s][h])))) || g.season.id !== wasId || old[c]?.length > 1;
       for (const [c, l] of Object.entries(cells)) if (l.length > 1) assert.ok(free(c), `hai ngựa chung ô ${c}, mùa ${g.season.k}`);
       old = cells;
       const at = g.road.items.map(i => i.cell);

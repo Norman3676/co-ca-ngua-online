@@ -18,11 +18,10 @@ const row = (a, n) => Array.from({ length: n }, (_, i) => a + i);
 
 const start = (k, opts = {}) => { let first = true; return G.newGame([0, 1, 2, 3], { exit: '6', count: '2', seasons: '1', ...opts }, 0, n => (first ? (first = false, k) : Math.floor(Math.random() * n))); };
 
-test('mỗi trận đúng một mùa, bốn mùa ra đều nhau, giữ tới hết trận', () => {
+test('mùa đầu tiên do xúc xắc chọn, bốn mùa ra đều nhau; không bật mùa thì không có', () => {
   const seen = {};
   for (let i = 0; i < 4000; i++) { const k = G.newGame([0, 2], { exit: '16', count: '4', cores: '1', seasons: '1' }, 0).season.k; seen[k] = (seen[k] ?? 0) + 1; }
   for (const k of G.SEASONS) assert.ok(Math.abs(seen[k] - 1000) < 150, `${k}: ${seen[k]}`);
-  const g = start(1); while (g.round < 60) { assert.equal(g.season.k, 'ha'); G.applyRoll(g, 2); G.pass(g); }
   assert.equal(G.newGame([0, 2], { exit: '16', count: '4' }, 0).season, null);
 });
 
@@ -34,11 +33,22 @@ test('mùa Thu: Nhót bay qua được ngựa đang núp trong đống lá', () 
   assert.equal(g.horses[0][0], 13); assert.equal(g.horses[2][0], 37); // con đang núp không sao
 });
 
-test('cứ 8 vòng thì dời chỗ, mùa Xuân thì không có gì để dời', () => {
-  const g = start(2), at = []; let id = 0;
-  while (g.round < 50) { if (g.season.id !== id) { id = g.season.id; at.push([g.round, Math.floor(g.season.cells[0] / 14)]); } G.applyRoll(g, 2); G.pass(g); }
-  assert.deepEqual(at.map(x => x[0]), [0, 8, 16, 24, 32, 40, 48]);
-  const x = start(0); while (x.round < 30) { G.applyRoll(x, 2); G.pass(x); } assert.equal(x.season.id, 1);
+test('cứ 8 vòng sang mùa kế tiếp, luân phiên Xuân Hạ Thu Đông từ bất kỳ mùa nào cho tới hết ván', () => {
+  for (let k = 0; k < 4; k++) {
+    const g = start(k), at = []; let id = 0;
+    while (g.round < 74) { if (g.season.id !== id) { id = g.season.id; at.push([g.round, g.season.k]); } G.applyRoll(g, 2); G.pass(g); }
+    assert.deepEqual(at, Array.from({ length: 10 }, (_, i) => [i * 8, G.SEASONS[(k + i) % 4]]));
+    const v = G.viewFor(g, 0).season;
+    assert.equal(v.next, G.SEASONS[(G.SEASONS.indexOf(v.k) + 1) % 4]); assert.equal(v.left, 80 - g.round);
+  }
+});
+
+test('sang mùa: hết Hạ thì hết say nắng, hết Đông thì ngựa đang ngủ dậy hết', () => {
+  const pass = g => { const r = g.round; while (g.round === r) { G.applyRoll(g, 5); g.moves = []; G.pass(g); } };
+  const g = game({ k: 'ha', h0: [40, -1, -1, -1], h2: [30, -1, -1, -1] }); g.heat[0][0] = 4; g.season.until = g.round + 1;
+  pass(g); assert.equal(g.season.k, 'thu'); assert.equal(g.heat[0][0], 0); assert.equal(g.horses[0][0], 40);
+  const d = game({ k: 'dong', cells: [5, 6], h0: [5, -1, -1, -1] }); d.sleep[0][0] = 3; d.season.until = d.round + 1;
+  pass(d); assert.equal(d.season.k, 'xuan'); assert.equal(d.sleep[0][0], 0); G.applyRoll(d, 4); assert.ok(d.moves.some(m => m.to === 9));
 });
 
 test('vùng của mỗi mùa: đúng cỡ, tránh cổng xuất quân và cửa chuồng', () => {
@@ -70,13 +80,13 @@ test('Xuân: 20% trượt, số còn một nửa làm tròn lên, 6 trượt th�
   const s = game({ rand: () => 0 }); G.roll(s); assert.equal(s.slip, null);
 });
 
-test('Hạ: phơi nắng quá lâu thì chết (2 ngựa: 5 lượt, 4 ngựa: 10), vào bóng râm thì đếm lại, lõi bảo vệ cứu được', () => {
+test('Hạ: phơi nắng quá lâu thì chết (2 ngựa: 4 lượt, 4 ngựa: 5), vào bóng râm thì đếm lại, lõi bảo vệ cứu được', () => {
   const g = game({ k: 'ha', count: '2', cells: [30], h0: [30, 40], h2: [-1, -1] });
   const turn = () => { g.turn = 0; g.phase = 'roll'; G.applyRoll(g, 5); g.moves = []; G.pass(g); g.turn = 2; };
-  for (let i = 0; i < 5; i++) turn();
-  assert.deepEqual([g.heat[0], g.horses[0]], [[0, 5], [30, 40]]);
+  for (let i = 0; i < 4; i++) turn();
+  assert.deepEqual([g.heat[0], g.horses[0]], [[0, 4], [30, 40]]);
   turn(); assert.deepEqual(g.horses[0], [30, -1]); assert.equal(g.fx.at(-1).why, 'heat');
-  const h = game({ k: 'ha', h0: [40, -1, -1, -1], c0: ['giapvang'] }); h.heat[0][0] = 10;
+  const h = game({ k: 'ha', h0: [40, -1, -1, -1], c0: ['giapvang'] }); h.heat[0][0] = 5;
   G.applyRoll(h, 5); h.moves = []; G.pass(h); assert.deepEqual([h.horses[0][0], h.heat[0][0]], [34, 0]);
 });
 

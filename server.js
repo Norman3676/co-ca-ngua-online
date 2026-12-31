@@ -83,7 +83,7 @@ class Room {
     this.seats = [null, null, null, null]; // {token, name, bot, ws, wins, goneTimer}
     this.watchers = new Set();
     this.host = null; // token của chủ phòng
-    this.opts = { exit: '16', count: '4', cores: '1', speed: '1', seasons: '1' }; // seasons luôn bật: trận nào cũng có một mùa
+    this.opts = { exit: '16', count: '4', cores: '1', speed: '1', seasons: '1' }; // seasons luôn bật: trận nào cũng có bốn mùa luân phiên
     this.game = null;
     this.chat = [];
     this.timer = null;
@@ -180,7 +180,7 @@ class Room {
     if (g.over) this.seats[g.rank[0]].wins++;
     ev.picks = this.settlePicks() ?? ev.picks;
     busy += fxTime(g.fx, ev, this.fast) + (ev.type === 'roll' && g.slip ? T.slip : 0);
-    if (ev.type !== 'start' && g.season?.id !== this.season) busy += T.move; // bóng cây, đống lá, bàn sưởi dời chỗ
+    if (ev.type !== 'start' && g.season?.id !== this.season) busy += T.season; // cảnh chuyển mùa
     this.season = g.season?.id;
     this.arm(busy);
     this.push(ev);

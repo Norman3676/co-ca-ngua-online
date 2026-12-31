@@ -232,7 +232,7 @@ async function playEvent({ ev, you, room: next }) {
       else if (['afk', 'vongua', 'huydiet'].includes(f.why)) feed(tr('{0} được xuất 1 quân nhờ {1}', who, CORES[f.why].name), f.seat);
     },
   });
-  if (g.season && g.season.id !== room.game?.season?.id) await turnSeason(g.season, true);
+  if (g.season && g.season.id !== room.game?.season?.id) await turnSeason(g.season);
   const won = g.rank.slice(room.game?.rank.length ?? 0);
   won.forEach(seat => B.win?.(seat));
   if (won.length) [523, 659, 784, 1047].forEach((f, i) => beep(f, 220, 'triangle', .16, 1, i * 130));
@@ -396,7 +396,7 @@ function renderPlay(g, isHost) {
 // ---------- Kỳ ngộ bốn mùa ----------
 const seasonIcon = k => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${SEASONS[k].icon}"/></svg>`;
 const seasonTip = s => SEASONS[s.k].tip.replace('{n}', s.heat);
-const MOVED = { ha: 'Mặt trời ngả, bóng cây dời sang chỗ khác', thu: 'Gió cuốn lá vàng sang chỗ khác', dong: 'Giường được kê sang chỗ khác' };
+const nextSeason = s => tr('Còn {0} vòng<i> nữa là {1}</i>', +s.left, SEASONS[s.next].name);
 const phone = matchMedia('(max-width: 600px)'); // cùng mốc với phần điện thoại trong style.css
 let seasonOpen = false; // trên điện thoại, mùa thu lại thành nút tròn, bấm mới mở ra
 function renderSeason(g) {
@@ -408,8 +408,8 @@ function renderSeason(g) {
   const open = seasonOpen && phone.matches;
   box.className = `s-${s.k}${open ? ' open' : ''}`;
   box.dataset.left = s.left || '';
-  box.setAttribute('aria-label', `${x.name}: ${open ? x.rule : seasonTip(s)}${s.left ? `. ${tr('Dời chỗ sau {0} vòng', s.left)}` : ''}`);
-  box.innerHTML = `${seasonIcon(s.k)}<b>${x.name}</b><span>${open ? x.rule : seasonTip(s)}</span>${s.left ? `<em>${tr('Dời <i>chỗ </i>sau {0} vòng', +s.left)}</em>` : ''}`;
+  box.setAttribute('aria-label', `${x.name}: ${open ? x.rule : seasonTip(s)}${s.left ? `. ${nextSeason(s).replace(/<\/?i>/g, '')}` : ''}`);
+  box.innerHTML = `${seasonIcon(s.k)}<b>${x.name}</b><span>${open ? x.rule : seasonTip(s)}</span>${s.left ? `<em>${nextSeason(s)}</em>` : ''}`;
   box.onclick = () => {
     if (!phone.matches) return toast(`${x.name}: ${x.rule}`, 8000);
     seasonOpen = !seasonOpen; renderSeason(room.game);
@@ -431,16 +431,16 @@ function renderRoad(g) {
 }
 addEventListener('pointerdown', e => { if (seasonOpen && !e.target.closest('#season')) { seasonOpen = false; renderSeason(room?.game); } });
 phone.addEventListener('change', () => { if (room?.game) renderSeason(room.game); });
-// Vào trận: bàn cờ còn trống mùa, xúc xắc tứ diện rơi xuống chọn mùa cho cả trận, rồi mới tới lượt chọn lõi.
+// Vào trận: bàn cờ còn trống mùa, xúc xắc tứ diện rơi xuống chọn mùa đầu tiên, rồi mới tới lượt chọn lõi.
 async function openMatch(m) {
   const g = m.room.game;
   room = { ...m.room, end: 0, left: 0, game: { ...g, season: null, offer: null, phase: 'wait' } }; me = m.you;
   render();
   if (!g.season) return;
-  $('turnText').textContent = tr('Vào trận'); $('hint').textContent = tr('Xúc xắc tứ diện chọn mùa');
+  $('turnText').textContent = tr('Vào trận'); $('hint').textContent = tr('Xúc xắc tứ diện chọn mùa đầu tiên');
   const on = { bounce: n => { beep(300 - n * 40, 110, 'square', .16 / n, .5); beep(900, 40, 'triangle', .05 / n); }, land: () => [523, 784, 1047].forEach((f, i) => beep(f, 380, 'triangle', .13, 1, i * 90)) };
   await Promise.all([fxLevel && B.throwSeason ? B.throwSeason(g.season.k, on) : flatD4(g.season.k, on), sleep(TIME.d4 - 200)]);
-  await turnSeason(g.season);
+  await turnSeason(g.season, true);
 }
 // Bàn phẳng: tam giác lật qua bốn mùa, chậm dần rồi dừng.
 async function flatD4(k, on) {
@@ -453,10 +453,9 @@ async function flatD4(k, on) {
   await sleep(1200);
   d.remove();
 }
-async function turnSeason(s, moved) {
+async function turnSeason(s, first) {
   const x = SEASONS[s.k];
-  if (moved) { feed(tr(MOVED[s.k])); beep(330, 500, 'sine', .09, 1.6); return B.season(s); }
-  feed(tr('Trận này là {0}: {1}', x.name, seasonTip(s)));
+  feed(tr(first ? 'Mùa đầu tiên là {0}: {1}' : 'Sang {0}: {1}', x.name, seasonTip(s)));
   [523, 659, 784, 988].forEach((f, i) => beep(s.k === 'dong' ? f * 1.5 : s.k === 'thu' ? f * .75 : f, 700, 'sine', .1, 1, i * 160));
   setWeather(s.k);
   if (fxLevel) {
