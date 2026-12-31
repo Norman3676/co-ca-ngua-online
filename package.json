@@ -2,7 +2,7 @@
   "name": "co-ca-ngua-online",
   "version": "1.0.0",
   "private": true,
-  "description": "Cờ cá ngựa online 2-4 người",
+  "description": "Cá ngựa đa vũ trụ hỗn loạn: cờ cá ngựa online 2-4 người",
   "type": "module",
   "engines": {
     "node": ">=20"

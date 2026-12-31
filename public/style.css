@@ -16,7 +16,7 @@ body[data-fx="2"]::after { animation: drift 160s linear infinite; }
 @keyframes drift { to { transform: translateX(-50%); } }
 .side, #rules { position: relative; z-index: 2; }
 h1, h2, #turnText, .main, #die, .seatname { font-family: "Baloo 2", "Be Vietnam Pro", system-ui, sans-serif; }
-h1 { font-size: clamp(44px, 7vw, 76px); line-height: 1; margin: 0 0 10px; font-weight: 800; }
+h1 { font-size: clamp(36px, 4.4vw, 48px); line-height: 1.05; margin: 0 0 10px; font-weight: 800; text-wrap: balance; }
 h2 { font-size: 24px; line-height: 1.1; margin: 0; flex: 1; white-space: nowrap; }
 h2 b { letter-spacing: .06em; }
 p { margin: 0; }

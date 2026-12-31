@@ -1,4 +1,4 @@
-# Cờ cá ngựa online
+# Cá ngựa đa vũ trụ hỗn loạn
 
 2 đến 4 người chơi trên trình duyệt (máy tính hoặc điện thoại), không cần tài khoản. Cần Node.js 20 trở lên.
 

@@ -537,7 +537,7 @@ server.on('error', e => {
 });
 server.listen(PORT, () => {
   const port = server.address().port;
-  console.log(`\n  Cờ cá ngựa đang chạy\n\n  Trên máy này:   http://localhost:${port}`);
+  console.log(`\n  Cá ngựa đa vũ trụ hỗn loạn đang chạy\n\n  Trên máy này:   http://localhost:${port}`);
   for (const u of lanUrls()) console.log(`  Cùng Wi-Fi:     ${u}`);
   console.log(`\n  Đàm thoại:      ${/"turns?:/.test(JSON.stringify(ICE)) ? 'có máy chủ TURN' : 'chưa có máy chủ TURN, chỉ nối thẳng'}`);
   console.log('\n  Chơi qua Internet: xem README.md\n');

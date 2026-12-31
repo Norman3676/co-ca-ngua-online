@@ -3,11 +3,11 @@ const s = (n, one, many = one + 's') => `${n} ${+n === 1 ? one : many}`;
 
 export const EN = {
   // ---------- index.html ----------
-  'Cờ cá ngựa online': 'Horse Race Ludo online',
-  'Cờ cá ngựa': 'Horse Race Ludo',
+  'Cá ngựa đa vũ trụ hỗn loạn': 'Chaotic Multiverse Ludo',
+  'Cá ngựa đa vũ trụ hỗn loạn': 'Chaotic Multiverse Ludo', // tên ở trang đầu, dùng dấu cách không ngắt dòng
   'Bàn cờ': 'Board',
-  'Bàn cờ cá ngựa': 'Horse Race Ludo board',
-  'Bàn cờ cá ngựa 3D': '3D Horse Race Ludo board',
+  'Bàn cờ cá ngựa': 'Ludo board',
+  'Bàn cờ cá ngựa 3D': '3D Ludo board',
   'Về góc chính': 'Reset view',
   'Đổi cả 3 thẻ': 'Reroll all 3 cards',
   'Xem bàn cờ': 'View board',
