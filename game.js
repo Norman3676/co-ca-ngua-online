@@ -72,7 +72,7 @@ export function newGame(activeSeats, opts, firstSeat = activeSeats[0], rand = n 
     fx: [], // diễn biến của hành động vừa rồi, để vẽ hoạt ảnh
   };
   if (opts.road === '1') g.road = { items: [], no: 0, ev: null, next: ROAD.first, last: null, at: [] };
-  if (opts.quiz === '1') g.quiz = { next: QUIZ.first, no: 0, queue: [], ask: null, used: [], topic: opts.topic ?? 'all', own: opts.own ?? [] };
+  if (opts.quiz === '1') g.quiz = { next: QUIZ.first, no: 0, queue: [], ask: null, used: opts.used ?? [], topic: opts.topic ?? 'all', own: opts.own ?? [] };
   if (opts.seasons === '1') g.season = settle(g, SEASONS[rand(4)], 1); // xúc xắc tứ diện đầu trận
   if (g.useCores) openPick(g);
   return g;
@@ -584,7 +584,7 @@ function quizTime(g) {
 const question = g => drawQuestion({ rand: g.rand, topic: g.quiz.topic, own: g.quiz.own, used: g.quiz.used, hard: g.quiz.ask.hard });
 export const quizPending = g => (g.phase === 'quiz' ? g.quiz.ask.seats.filter(s => !g.quiz.ask.answers[s]) : []);
 
-// Ô câu hỏi: chọn câu dễ hay câu khó trước.
+// Ô câu hỏi: chọn câu vừa hay câu khó trước.
 export function quizLevel(g, seat, hard) {
   const a = g.phase === 'quiz' && g.quiz.ask;
   if (!a || a.stage !== 'level' || !a.seats.includes(seat)) throw new Error('Chưa trả lời được lúc này');
@@ -600,7 +600,7 @@ export function quizAnswer(g, seat, i, ms = 0) {
 // Hết giờ hoặc ai cũng trả lời xong: chấm điểm, thưởng phạt, rồi ván chơi tiếp từ chỗ đang dừng. bots: những ghế do máy trả lời.
 export function closeQuiz(g, bots = []) {
   const z = g.quiz, a = z.ask, { q, kind, hard } = a, n = q.vi.a.length;
-  for (const s of bots) a.answers[s] ??= { i: g.rand(100) < (hard ? 40 : 55) ? q.ok : (q.ok + 1 + g.rand(n - 1)) % n, ms: 3000 + g.rand(9000) };
+  for (const s of bots) a.answers[s] ??= { i: g.rand(100) < (hard ? 40 : 55) ? q.ok : (q.ok + 1 + g.rand(n - 1)) % n, ms: q.sec * (200 + g.rand(700)) };
   const right = a.seats.filter(s => a.answers[s]?.i === q.ok).sort((x, y) => a.answers[x].ms - a.answers[y].ms), won = {};
   const prize = (s, many) => { won[s] = Array.from({ length: many }, () => pickOne(g, PRIZES)); for (const k of won[s]) gift(g, s, null, k); };
   let moved = null;

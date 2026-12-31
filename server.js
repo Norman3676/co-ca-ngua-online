@@ -34,13 +34,13 @@ const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public')
 const TURN_MS = 30_000;       // thời gian nghĩ của người chơi
 const STRIKE_MS = 12_000;     // thời gian quyết định Ám sát ngay khi áp sát
 const PICK_MS = 45_000;       // thời gian chọn lõi
-const QUIZ_MS = 15_000;       // thời gian trả lời câu hỏi
-const LEVEL_MS = 10_000;      // thời gian chọn câu dễ hay câu khó
+const LEVEL_MS = 10_000;      // thời gian chọn câu vừa hay câu khó
 const AWAY_MS = 6_000;        // người chơi rớt mạng: máy đi hộ sau từng này
 const LOBBY_KEEP_MS = 180_000; // giữ ghế ở phòng chờ khi khách tạm thoát ra
 const ROOM_KEEP_MS = 30 * 60_000; // giữ phòng khi không còn ai
 const ASK_MS = Number(process.env.ASK_MS ?? 15_000); // chờ mọi người trả lời có vào đàm thoại không, rồi mới vào ván
 const MAX_ROOMS = 500;
+const quizMs = g => (g.quiz.ask.stage === 'level' ? LEVEL_MS : g.quiz.ask.q.sec * 1000); // tính nhẩm được nhiều giờ hơn câu kiến thức
 const SEAT_ORDER = [0, 2, 1, 3];
 const BOT_NAMES = ['Máy Xích Thố', 'Máy Bạch Mã', 'Máy Ô Truy', 'Máy Đích Lư'];
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -84,6 +84,7 @@ class Room {
   constructor(code) {
     this.code = code;
     this.own = []; // bộ câu hỏi chủ phòng dán vào
+    this.used = []; // câu đã hỏi trong phòng này: chơi lại ván nữa cũng không gặp lại ngay
     this.seats = [null, null, null, null]; // {token, name, bot, ws, wins, goneTimer}
     this.watchers = new Set();
     this.host = null; // token của chủ phòng
@@ -118,7 +119,7 @@ class Room {
       players: this.seats.map(p => p && { name: p.name, bot: p.bot, online: p.bot || !!p.ws, wins: p.wins }),
       game: g && G.viewFor(g, seat),
       left: this.deadline ? Math.max(0, this.deadline - Date.now()) : 0,
-      total: g?.phase === 'quiz' ? (g.quiz.ask.stage === 'level' ? LEVEL_MS : QUIZ_MS) : g?.phase === 'pick' ? PICK_MS : g?.phase === 'strike' ? STRIKE_MS : TURN_MS,
+      total: g?.phase === 'quiz' ? quizMs(g) : g?.phase === 'pick' ? PICK_MS : g?.phase === 'strike' ? STRIKE_MS : TURN_MS,
     };
   }
 
@@ -155,7 +156,7 @@ class Room {
     } else if (g.phase === 'quiz') {
       const a = g.quiz.ask, key = `${a.no}|${a.stage}`;
       if (this.quizKey !== key) { this.quizKey = key; this.quizFrom = Date.now() + busy; } // người khác vừa trả lời thì đồng hồ vẫn chạy tiếp
-      if (this.answering().length) { this.deadline = this.quizFrom + (a.stage === 'level' ? LEVEL_MS : QUIZ_MS); wait = Math.max(0, this.deadline - Date.now() - busy); }
+      if (this.answering().length) { this.deadline = this.quizFrom + quizMs(g); wait = Math.max(0, this.deadline - Date.now() - busy); }
       else wait = a.kind === 'all' ? 600 : a.stage === 'level' ? 1200 : 3500; // máy trả lời: đủ lâu để mọi người đọc câu hỏi
     } else if (g.phase === 'pass') wait = this.fast ? 400 : 700;
     else if (g.phase === 'move' && g.moves.length === 1 && !G.canReroll(g) && !G.splitParts(g)) wait = this.fast ? 200 : 450;
@@ -216,7 +217,7 @@ class Room {
     if (g.phase === 'quiz') {
       const a = g.quiz.ask, s = a.seats[0];
       if (a.stage === 'answer') return this.closeQuiz();
-      G.quizLevel(g, s, this.seats[s].bot && Math.random() < .5); // hết giờ mà chưa chọn thì cho câu dễ
+      G.quizLevel(g, s, this.seats[s].bot && Math.random() < .5); // hết giờ mà chưa chọn thì cho câu vừa
       return this.commit({ type: 'level' });
     }
     const seat = g.turn, fly = g.fly;
@@ -245,7 +246,7 @@ class Room {
     // Người đi đầu luân phiên qua từng ván.
     const first = active.find(s => s > this.lastFirst) ?? active[0];
     this.lastFirst = first;
-    this.game = G.newGame(active, { ...this.opts, road: this.opts.cores, quiz: this.opts.cores === '1' ? this.opts.quiz : '0', own: this.own }, first); // chơi cổ điển thì không có vật phẩm, biến cố và câu hỏi
+    this.game = G.newGame(active, { ...this.opts, road: this.opts.cores, quiz: this.opts.cores === '1' ? this.opts.quiz : '0', own: this.own, used: this.used }, first); // chơi cổ điển thì không có vật phẩm, biến cố và câu hỏi
     this.commit({ type: 'start' }, 300 + T.d4 + T.season); // tung xúc xắc tứ diện rồi mùa mới tới
   }
 
@@ -422,6 +423,7 @@ const actions = {
     const list = parseOwn(typeof m.text === 'string' ? m.text : '');
     if (!list.length && String(m.text ?? '').trim()) throw new Error('Chưa đọc được câu nào. Mỗi dòng viết: câu hỏi | đáp án đúng | đáp án sai');
     room.own = list;
+    room.used = room.used.filter(id => !id.startsWith('rieng'));
     room.push();
   },
   start(room, ws) {

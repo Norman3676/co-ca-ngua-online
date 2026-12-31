@@ -376,7 +376,7 @@ $('mount').onclick = () => { const own = room.game.horses[me]; do mount = (mount
 const LETTERS = 'ABCD';
 let quizTimer, quizKey = '';
 const quizTitle = a => (a.kind === 'all' ? tr('Đố cả bàn') : tr(a.kind === 'cell' ? 'Ô câu hỏi của {0}' : 'Câu hỏi mở cửa chuồng của {0}', nameOf(a.seats?.[0] ?? a.answers[0].seat)));
-const quizStake = a => tr(a.kind === 'all' ? 'Đúng được 1 vật phẩm, đúng nhanh nhất được 2' : a.kind === 'gate' ? 'Đúng thì ngựa lên chuồng' : a.hard ? 'Câu khó: đúng được 2 vật phẩm, sai thì lùi 3 ô' : 'Câu dễ: đúng được 1 vật phẩm');
+const quizStake = a => tr(a.kind === 'all' ? 'Đúng được 1 vật phẩm, đúng nhanh nhất được 2' : a.kind === 'gate' ? 'Đúng thì ngựa lên chuồng' : a.hard ? 'Câu khó: đúng được 2 vật phẩm, sai thì lùi 3 ô' : 'Câu vừa: đúng được 1 vật phẩm');
 function renderQuiz(g) {
   const a = g?.ask;
   clearInterval(quizTimer);
@@ -393,8 +393,8 @@ function renderQuiz(g) {
     quizKey = key;
     $('quiz').className = '';
     if (a.stage === 'level') {
-      $('quizText').textContent = tr(mine ? 'Bạn chọn câu dễ hay câu khó?' : 'Câu dễ hay câu khó?');
-      $('quizList').replaceChildren(...[[false, 'Câu dễ', 'Đúng được 1 vật phẩm'], [true, 'Câu khó', 'Đúng được 2 vật phẩm, sai lùi 3 ô']].map(([hard, name, tip]) => {
+      $('quizText').textContent = tr(mine ? 'Bạn chọn câu vừa hay câu khó?' : 'Câu vừa hay câu khó?');
+      $('quizList').replaceChildren(...[[false, 'Câu vừa', 'Đúng được 1 vật phẩm'], [true, 'Câu khó', 'Đúng được 2 vật phẩm, sai lùi 3 ô']].map(([hard, name, tip]) => {
         const b = button('', () => { lockQuiz(b); send({ t: 'level', hard }); }), s = document.createElement('small');
         b.textContent = tr(name); s.textContent = tr(tip); b.append(s);
         return b;
