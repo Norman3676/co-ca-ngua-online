@@ -57,10 +57,12 @@ function connect(first) {
     setTimeout(() => { if (wanted && sock === ws) connect(code ? joinMsg(code, true) : first); }, Math.min(8000, 600 * 2 ** retry++));
   };
 }
+// Mã phòng nằm ở ?p= chứ không ở sau dấu #, vì vài ứng dụng nhắn tin cắt mất phần sau dấu #.
+const roomPath = c => `/?${lang === 'en' ? 'lang=en&' : ''}p=${c}`;
 const myName = () => $('name').value.trim();
 function joinMsg(c, sameTab = false) {
   const tab = store(sessionStorage, 'seat-' + c);
-  return { t: 'join', code: c, name: myName(), token: tab ?? store(localStorage, 'seat-' + c), sameTab: sameTab || !!tab };
+  return { t: 'join', code: c, name: myName(), token: tab ?? store(localStorage, 'seat-' + c), sameTab: sameTab || !!tab, open: true }; // open: phòng đã đóng thì mở lại đúng mã này
 }
 function saveToken(c, token) {
   if (!token) return;
@@ -72,7 +74,8 @@ function receive(m) {
   if (m.t === 'joined') {
     code = m.code; lan = m.lan ?? [];
     saveToken(code, m.token);
-    if (location.hash.slice(1) !== code) history.replaceState(null, '', '#' + code);
+    history.replaceState(null, '', roomPath(code));
+    if (m.reopened) toast(tr('Phòng này vừa được mở lại. Ván cũ không còn, nhưng bạn bè bấm link là vào chung được.'), 7000);
     $('chatLog').replaceChildren();
     m.chat.forEach(addChat);
     voice.rejoin();
@@ -304,7 +307,8 @@ function render() {
 function renderLobby(isHost) {
   B.setDice?.(null); B.season(null); setWeather('');
   const local = lan.length > 0;
-  $('link').value = `${local ? lan[0] : location.origin}/${lang === 'en' ? '?lang=en' : ''}#${room.code}`;
+  $('link').value = (local ? lan[0] : location.origin) + roomPath(room.code);
+  show('share', !!navigator.share);
   show('lanNote', local);
   $('lanNote').textContent = tr('Link này dùng cho bạn bè chung Wi-Fi với bạn. Để chơi qua Internet, xem README.md.');
 
@@ -567,7 +571,7 @@ const tell = x => toast(`${x.name}: ${x.desc}`, 6000);
 // Lõi không giới hạn số lượng: cái đang dùng được đứng trước, rồi tới đồ nhặt trên đường; lõi đã hết lượt gom lại khi quá đông.
 const opened = new Set(); // ghế nào đang xem đủ cả lõi đã hết lượt
 function coreChips(g, s, fresh) {
-  const { cores, left } = g.pl[s], old = cores.at(-1), spent = cores.filter(c => left[c] === 0), live = cores.filter(c => left[c] !== 0);
+  const { cores, left } = g.pl[s], old = cores[cores.length - 1], spent = cores.filter(c => left[c] === 0), live = cores.filter(c => left[c] !== 0);
   const found = Object.keys(left).filter(c => left[c] > 0 && !cores.includes(c) && itemOf(c));
   const all = live.length + found.length + spent.length, fold = all > 8 && spent.length > 1 && !opened.has(s);
   const chip = (x, svg, n, cls, fn = () => tell(x)) => {
@@ -800,7 +804,7 @@ function toast(text, ms = 3500) {
 }
 
 // ---------- Trang đầu ----------
-const hashCode = () => { const h = location.hash.slice(1).toUpperCase(); return /^[A-Z0-9]{5}$/.test(h) ? h : ''; };
+const hashCode = () => { const h = (new URLSearchParams(location.search).get('p') ?? location.hash.slice(1)).trim().toUpperCase(); return /^[A-Z0-9]{5}$/.test(h) ? h : ''; };
 function showHome() {
   const invited = hashCode();
   document.body.dataset.view = 'home';
@@ -824,11 +828,12 @@ $('codeForm').onsubmit = e => {
   const c = $('code').value.trim().toUpperCase();
   if (c.length !== 5) { $('code').focus(); return toast(tr('Mã phòng gồm 5 ký tự')); }
   if (!myName()) { $('name').focus(); return toast(tr('Bạn nhập tên trước nhé')); }
-  enter(joinMsg(c));
+  enter({ ...joinMsg(c), open: false }); // gõ mã tay thì có thể gõ nhầm: báo lỗi chứ đừng mở phòng trống
 };
-addEventListener('hashchange', () => { const c = hashCode(); if (c && c !== code) location.reload(); });
+addEventListener('hashchange', () => { const c = location.hash.slice(1).toUpperCase(); if (/^[A-Z0-9]{5}$/.test(c) && c !== code) location.href = roomPath(c); }); // link kiểu cũ
 
 // ---------- Nút trong phòng ----------
+$('share').onclick = () => navigator.share({ title: document.title, text: tr('Vào phòng {0} chơi cá ngựa với mình', room.code), url: $('link').value }).catch(() => {}); // bấm hủy thì thôi
 $('copy').onclick = async () => {
   const link = $('link');
   try { await navigator.clipboard.writeText(link.value); } catch { link.select(); document.execCommand('copy'); }
@@ -882,6 +887,8 @@ $('stage').addEventListener('viewchange', e => show('front', e.detail));
 $('name').value = store(localStorage, 'name') ?? '';
 showHome();
 useBoard(store(localStorage, 'board') !== '2d');
+setInterval(() => { if (code) fetch('/healthz', { cache: 'no-store' }).catch(() => {}); }, 240_000); // còn người trong phòng thì giữ máy chủ thức
+$('inApp').hidden = !/Zalo|FBAN|FBAV|FB_IAB|Messenger|Instagram|TikTok|musical_ly/i.test(navigator.userAgent);
 $('go').disabled = $('goCode').disabled = false; // khóa sẵn trong HTML để không bấm trước khi trang tải xong
 // Đang ngồi trong phòng này rồi (tải lại trang, mở lại link): vào thẳng.
 const again = hashCode();

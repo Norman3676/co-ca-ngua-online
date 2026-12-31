@@ -269,7 +269,7 @@ class Room {
     clearTimeout(this.emptyTimer);
   }
 
-  join(ws, name, token, sameTab) {
+  join(ws, name, token, sameTab, reopened = false) {
     let seat = token ? this.seats.findIndex(p => p && !p.bot && p.token === token) : -1;
     // Tab thứ hai trên cùng trình duyệt ở phòng chờ được tính là người chơi khác.
     if (seat >= 0 && this.seats[seat].ws && !sameTab && !this.playing()) seat = -1;
@@ -287,7 +287,7 @@ class Room {
       ws.name = name;
       clearTimeout(this.emptyTimer);
     }
-    send(ws, { t: 'joined', code: this.code, token: this.seats[seat]?.token ?? null, chat: this.chat, lan: ws.lan });
+    send(ws, { t: 'joined', code: this.code, token: this.seats[seat]?.token ?? null, chat: this.chat, lan: ws.lan, reopened });
     this.tellVoice();
     // Chỉ hẹn giờ lại khi cần: lượt của chính người này, hoặc ván đang tạm dừng.
     if (this.playing() && (this.game.turn === seat || this.sockets().length === 1)) this.arm();
@@ -326,10 +326,9 @@ class Room {
   }
 }
 
-function newRoom() {
+function newRoom(code) { // code: mở lại phòng cũ với đúng mã này
   if (rooms.size >= MAX_ROOMS) throw new Error('Máy chủ đang đầy, bạn thử lại sau nhé');
-  let code;
-  do code = Array.from({ length: 5 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join(''); while (rooms.has(code));
+  if (!code) do code = Array.from({ length: 5 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join(''); while (rooms.has(code));
   const room = new Room(code);
   rooms.set(code, room);
   return room;
@@ -512,9 +511,11 @@ wss.on('connection', (ws, req) => {
         if (ws.room) return;
         const name = clean(m.name, 16) || 'Kỵ sĩ';
         const code = clean(m.code, 8).toUpperCase();
-        const room = m.t === 'create' ? newRoom() : rooms.get(code);
+        // Link mời của phòng đã đóng (máy chủ vừa ngủ hoặc khởi động lại): mở lại phòng với đúng mã đó, để link cũ vẫn dùng được.
+        const reopen = m.t === 'join' && m.open === true && !rooms.has(code) && /^[A-Z0-9]{5}$/.test(code);
+        const room = m.t === 'create' || reopen ? newRoom(reopen ? code : undefined) : rooms.get(code);
         if (!room) return send(ws, { t: 'gone', msg: `Không tìm thấy phòng ${code}. Có thể phòng đã đóng.` });
-        room.join(ws, name, typeof m.token === 'string' ? m.token : null, !!m.sameTab);
+        room.join(ws, name, typeof m.token === 'string' ? m.token : null, !!m.sameTab, reopen);
       } else if (ws.room && Object.hasOwn(actions, m.t)) actions[m.t](ws.room, ws, m);
     } catch (e) {
       send(ws, { t: 'error', msg: e.message });

@@ -42,6 +42,7 @@
     <button type="button" class="langBtn quiet" lang="en">English</button>
     <h1>Cá ngựa đa vũ trụ hỗn loạn</h1>
     <p id="homeText">Tạo phòng, gửi link cho bạn bè, rồi đua ngựa về chuồng. Chơi 2 đến 4 người, thiếu người thì thêm máy.</p>
+    <p id="inApp" hidden>Bạn đang mở game ngay trong ứng dụng nhắn tin. Nếu bị đứng hoặc không nói chuyện được, bấm nút ba chấm rồi chọn mở bằng trình duyệt.</p>
     <form id="nameForm">
       <label for="name">Tên của bạn</label>
       <input id="name" maxlength="16" autocomplete="nickname" placeholder="Ví dụ: Tí">
@@ -78,6 +79,7 @@
           <input id="link" readonly>
           <button id="copy" type="button">Chép link</button>
         </div>
+        <button id="share" class="main" type="button" hidden>Gửi link cho bạn bè</button>
         <p id="lanNote" hidden></p>
       </div>
       <ul id="seats"></ul>
@@ -187,6 +189,12 @@
   </div>
 </div>
 <div id="toast" role="status"></div>
+<script>
+// Chạy được cả trên máy rất cũ: trang chưa mở xong thì nói rõ, không để người ta nhìn nút mờ mà không hiểu vì sao.
+setTimeout(function () {
+  if (document.getElementById('go').disabled) document.getElementById('homeText').textContent = 'Trang chưa tải xong. Bạn chờ thêm chút, hoặc mở link này bằng Chrome hay Safari bản mới. / Still loading. Please wait, or open this link in an up-to-date Chrome or Safari.';
+}, 12000);
+</script>
 <script type="module" src="app.js"></script>
 </body>
 </html>

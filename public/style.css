@@ -535,6 +535,8 @@ body[data-view=play] #rules:not([open]) { display: none; } /* mở bằng nút L
   #toast { bottom: calc(var(--bar, 12px) + 14px); }
   #peek { bottom: calc(var(--bar) + 12px); }
 }
+#share { width: 100%; margin-top: 10px; }
+#inApp { padding: 10px 14px; border: 3px solid var(--ink); border-radius: 14px; background: var(--paper); font-size: 14.5px; }
 /* ---------- Vật phẩm và biến cố trên đường ---------- */
 #road { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 0 9px; align-items: center; width: 100%; min-height: 0; padding: 6px 12px; text-align: left; border: 3px solid var(--ink); border-radius: 16px; background: color-mix(in srgb, var(--e) 20%, #fff); }
 #road:hover:not(:disabled) { background: color-mix(in srgb, var(--e) 30%, #fff); }

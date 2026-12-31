@@ -195,6 +195,21 @@ test('hỏi vào đàm thoại trước khi bắt đầu ván', async () => {
   await d.until(playing); assert.ok(!d.log.some(m => m.room?.ask));
 });
 
+test('link mời của phòng đã đóng: mở lại đúng mã, người sau vào chung; mã gõ tay sai thì vẫn báo', async () => {
+  const [a, b, c, d] = [new Client(), new Client(), new Client(), new Client()];
+  const first = await a.ask({ t: 'join', code: 'zz9aa', name: 'An', open: true }, isJoined);
+  assert.equal(first.code, 'ZZ9AA'); assert.equal(first.reopened, true);
+  const both = b.open.then(() => b.until(isState));
+  const second = await b.ask({ t: 'join', code: 'ZZ9AA', name: 'Bình', open: true }, isJoined);
+  await both;
+  assert.equal(second.reopened, false);
+  assert.deepEqual(b.state.room.players.filter(Boolean).map(p => p.name).sort(), ['An', 'Bình']);
+  assert.equal(b.state.room.host, a.state.you, 'người mở lại phòng làm chủ phòng');
+  await c.ask({ t: 'join', code: 'QQ9QQ', name: 'x' }, m => m.t === 'gone');
+  await d.ask({ t: 'join', code: '<b>', name: 'x', open: true }, m => m.t === 'gone');
+  for (const x of [a, b, c, d]) x.ws.close();
+});
+
 test('phòng không tồn tại và đường dẫn lạ', async () => {
   const c = new Client();
   await c.ask({ t: 'join', code: 'KHONG', name: 'x' }, m => m.t === 'gone');

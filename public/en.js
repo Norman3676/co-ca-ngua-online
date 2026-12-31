@@ -273,6 +273,11 @@ export const EN = {
   'lên bậc {0}': 'climb to step {0}', 'nhót {0} ô': n => `hop ${s(n, 'space')}`, 'đi {0} ô': n => `move ${s(n, 'space')}`,
   'Ngựa {0}: {1}': 'Horse {0}: {1}', 'Ngựa {0}: {1}, đá ngựa đối phương': 'Horse {0}: {1}, kicking an opponent',
 
+  // ---------- Mời bạn bè ----------
+  'Phòng này vừa được mở lại. Ván cũ không còn, nhưng bạn bè bấm link là vào chung được.': 'This room was just reopened. The old game is gone, but friends can still join with the link.',
+  'Vào phòng {0} chơi cá ngựa với mình': 'Join me in room {0} for a horse race', 'Gửi link cho bạn bè': 'Send the link to friends',
+  'Bạn đang mở game ngay trong ứng dụng nhắn tin. Nếu bị đứng hoặc không nói chuyện được, bấm nút ba chấm rồi chọn mở bằng trình duyệt.': 'You opened the game inside a messaging app. If it freezes or voice chat does not work, tap the three dots and choose to open it in your browser.',
+
   // ---------- Vật phẩm và biến cố ----------
   'Dao găm': 'Dagger', 'Thêm 1 lần hạ ngựa địch đứng sát ngựa mình.': 'One more strike on an enemy horse standing right next to yours.',
   'Khiên gỗ': 'Wooden Shield', 'Chặn 1 cú đá, ngựa chỉ lùi lại khoảng 6 ô.': 'Blocks 1 kick: your horse only falls back about 6 spaces.',
