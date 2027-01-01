@@ -109,6 +109,10 @@
           <button type="button" role="radio" data-opt="topic" data-val="anh">Tiếng Anh</button>
           <button type="button" role="radio" data-opt="topic" data-val="rieng">Bộ của mình</button>
         </div>
+        <div class="pick hamOpt" role="radiogroup" aria-label="Hầm thi">
+          <button type="button" role="radio" data-opt="ham" data-val="1">Có Hầm thi</button>
+          <button type="button" role="radio" data-opt="ham" data-val="0">Không Hầm thi</button>
+        </div>
         <div id="ownBox" hidden>
           <label for="ownText">Mỗi dòng một câu: câu hỏi | đáp án đúng | các đáp án sai. Chép thẳng từ bảng tính cũng được.</label>
           <textarea id="ownText" rows="5" spellcheck="false" maxlength="40000" placeholder="Thủ đô nước Pháp? | Paris | Rome | Berlin | Madrid"></textarea>
@@ -193,6 +197,7 @@
     <li><b>Biến cố:</b> vòng 11 có biến cố đầu tiên, sau đó cứ 8 vòng một lần. Ô bên cạnh tên mùa cho biết còn mấy vòng nữa thì tới.</li>
     <li><b>Bàn 3D:</b> kéo ngang để xoay bàn, bấm xúc xắc giữa bàn để đổ. Máy yếu thì bấm "Bàn: 3D" để đổi sang bàn phẳng, hoặc giảm mức "Hiệu ứng".</li>
     <li><b>Câu hỏi:</b> cứ 5 vòng đố cả bàn một câu trong 20 tới 50 giây tùy câu: đúng được 1 vật phẩm, đúng nhanh nhất được 2. Dừng đúng ô có dấu hỏi thì chọn câu vừa hoặc câu khó. Kẹt ở cửa chuồng, không có nước đi thì được trả lời một câu, đúng thì ngựa lên chuồng; mỗi người cách 3 vòng mới được hỏi lại. Chủ phòng chọn chủ đề, hoặc dán bộ câu hỏi của mình ở phòng chờ.</li>
+    <li><b>Hầm thi:</b> vòng 13 cửa hầm mở, sau đó cứ 20 vòng một lần, mỗi lần sâu thêm một tầng. Cả bàn cùng xuống né đạn và trả lời câu hỏi để ra đòn, máy cũng đánh cùng. Tầng lẻ gặp quái, tầng chẵn gặp Giám thị Xe. Gục thì chờ bạn tới đứng cạnh giải câu cứu. Đồ chọn dưới hầm giữ lại cho tầng sau. Thắng thì ai có công được vật phẩm, người giỏi nhất được thêm một; thua thì ngựa dẫn đầu của từng người lùi 6 ô.</li>
     <li><b>Góc nhìn ngựa:</b> trên bàn 3D, bấm nút "Góc nhìn" (hoặc phím V) để ngồi lên lưng ngựa hay nhìn bằng mắt ngựa của mình. Tới lúc chọn nước thì tự lùi ra toàn bàn, tắt được bằng nút bên cạnh. Kéo ngang để ngó quanh.</li>
     <li><b>Tốc độ:</b> ở mức nhanh, xúc xắc lăn và ngựa nhảy nhanh hơn, luật không đổi. Ai cũng có thể bật "Tự đổ xúc xắc" cho riêng mình; còn lõi bấm được thì nó dừng lại chờ bạn.</li>
     <li><b>Đàm thoại:</b> bấm "Vào đàm thoại" rồi cho phép dùng micro để nói chuyện với cả phòng. Bấm tên ai đó để tắt tiếng họ ở máy bạn. Âm thanh truyền thẳng giữa mọi người, không ghi lại.</li>
@@ -215,6 +220,10 @@
     <button id="askNo">Không, chơi luôn</button>
     <p id="askTime"></p>
   </div>
+</div>
+<div id="ham" role="dialog" aria-label="Hầm thi" hidden>
+  <header><div id="hamDoi"></div><b id="hamGio"></b></header>
+  <div id="hamSan"><canvas id="hamCv" role="img" aria-label="Căn phòng dưới hầm"></canvas><div id="hamMan" hidden></div></div>
 </div>
 <div id="toast" role="status"></div>
 <script>

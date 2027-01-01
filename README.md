@@ -73,6 +73,12 @@ Có ba lúc hỏi: cứ 5 vòng đố cả bàn một câu, ngựa dừng đúng
 
 Chủ phòng cũng có thể dán bộ câu hỏi riêng ở phòng chờ, mỗi dòng một câu: `câu hỏi | đáp án đúng | đáp án sai | đáp án sai`, tối đa 200 câu. Bộ này chỉ nằm trong phòng đó và mất khi phòng đóng.
 
+## Hầm thi
+
+Trận co-op ngắn xen giữa ván cờ: vòng 13 cửa hầm mở, sau đó cứ 20 vòng một lần, cả bàn (1 tới 4 người, máy cũng đánh cùng) xuống né đạn và trả lời câu hỏi để ra đòn. Mỗi lần sâu thêm một tầng: tầng lẻ gặp quái, tầng chẵn gặp Giám thị Xe; đồ nhặt dưới hầm giữ lại cho tầng sau. Chủ phòng tắt được ở phòng chờ.
+
+Luật trận nằm ở `hamthi/tran.js` (máu địch, số quái, thời gian `GIO`), câu hỏi ở `hamthi/cauhoi.js`, phần chơi và hình vẽ ở `public/hamthi/`. Nhịp mở cửa, thưởng và phạt trên bàn cờ là `HAM` trong `game.js`.
+
 ## Kỳ ngộ bốn mùa
 
 Xúc xắc tứ diện tung ở đầu trận chọn mùa đầu tiên, rồi cứ 8 vòng lại sang mùa kế tiếp theo thứ tự Xuân, Hạ, Thu, Đông cho tới hết ván. Các con số (tỉ lệ trượt, số lượt chịu nắng, số lượt ngủ...) nằm ở `SEASON` trong `game.js`; tên và lời giải thích ở `public/seasons.js`.
@@ -84,6 +90,7 @@ Xúc xắc tứ diện tung ở đầu trận chọn mùa đầu tiên, rồi c�
 | `game.js` | Luật chơi, tác dụng của lõi và cách máy chọn nước |
 | `public/cores.js` | Danh mục 25 lõi |
 | `questions.js` | Bộ câu hỏi đố vui và cách đọc bộ câu hỏi riêng |
+| `hamthi/`, `public/hamthi/` | Hầm thi: luật trận và câu hỏi; phần chơi và hình vẽ |
 | `public/items.js` | Danh mục vật phẩm và biến cố |
 | `public/board3d.js` | Bàn cờ 3D và các hiệu ứng |
 | `public/road3d.js` | Vật phẩm và biến cố trên bàn 3D |

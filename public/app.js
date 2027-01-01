@@ -4,6 +4,7 @@ import { SEASONS } from './seasons.js';
 import { ITEMS, EVENTS } from './items.js';
 import { T as TIME, setPace } from './timing.js';
 import { createVoice } from './voice.js';
+import { taoHam } from './hamthi/choi.js';
 import { lang, tr, switchLang, translatePage } from './i18n.js';
 
 const { dieFace, COLORS, COLOR_NAMES } = flat;
@@ -16,6 +17,7 @@ COLOR_NAMES.forEach((n, i) => { COLOR_NAMES[i] = tr(n); });
 const both = list => list.join(` ${tr('và')} `);
 let B = flat; // bàn cờ đang dùng: phẳng, hoặc 3D khi tải xong
 const $ = id => document.getElementById(id);
+let ham; // Hầm thi, tạo ngay khi có phần âm thanh và kết nối
 const store = (area, k, v) => { try { return v === undefined ? area.getItem(k) : v === null ? area.removeItem(k) : area.setItem(k, v); } catch { return null; } };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 // Mức hiệu ứng do người chơi chọn: 2 đầy đủ, 1 nhẹ (không rung, không phóng máy quay), 0 tắt.
@@ -82,6 +84,7 @@ function receive(m) {
   } else if (m.t === 'token') saveToken(m.code, m.token);
   else if (m.t === 'state') { m.room.players.forEach(p => { if (p?.bot) p.name = tr(p.name); }); queue.push(m); drain(); }
   else if (m.t === 'chat') { addChat(m.m); if (m.m.seat !== me) beep(660, 60, 'sine', .07); }
+  else if (m.t === 'ham') { m.nguoi?.forEach(p => { p.ten = tr(p.ten); }); ham.nhan(m); } // tên của máy thì dịch theo ngôn ngữ đang xem
   else if (m.t === 'voice') voice.sync(m);
   else if (m.t === 'rtc') voice.receive(m);
   else if (m.t === 'error') toast(tr(m.msg));
@@ -95,6 +98,9 @@ function goHome() {
   history.replaceState(null, '', location.pathname);
   showHome();
 }
+
+// ---------- Hầm thi ----------
+ham = taoHam({ gui: m => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); }, coTieng: () => soundOn });
 
 // ---------- Đàm thoại ----------
 const voice = createVoice({ send, toast, onChange: renderVoice });
@@ -214,6 +220,7 @@ async function playEvent({ ev, you, room: next }) {
   const mine = g.fx.find(f => f.seat === me && f.why === 'move'); // cưỡi luôn con vừa đi
   if (mine) { mount = mine.horse; saddleUp(); }
   if (ev.quiz) await showAnswer(ev.quiz);
+  if (ev.ham) await hamDone(ev.ham);
   await B.animate(g.fx, g.count, ev.fly, {
     rustle: f => { rustled?.remove(); rustled = feed(tr('Có tiếng xào xạc trong đống lá: ngựa của {0}', nameOf(f.seat)), f.seat); for (let i = 0; i < 5; i++) beep(900 + Math.random() * 1400, 60, 'sawtooth', .025, .6, i * 80); },
     hit: () => { beep(150, 260, 'sawtooth', .22, .3); beep(70, 320, 'square', .16, .5); beep(900, 90, 'square', .06, .4); },
@@ -230,6 +237,7 @@ async function playEvent({ ev, you, room: next }) {
       else if (f.why === 'saved') feed(tr('Ngựa của {0} được lõi bảo vệ, chỉ lùi lại', who), f.seat);
       else if (f.why === 'doom') feed(tr('Ngựa của {0} thoát chết, sống thêm 3 lượt', who), f.seat);
       else if (f.why === 'cong') feed(tr('Ngựa của {0} chui qua cổng dịch chuyển', who), f.seat);
+      else if (f.why === 'xe') feed(tr('Giám thị Xe đẩy lùi ngựa của {0}', who), f.seat);
       else if (f.why === 'lui') feed(tr('Trả lời sai câu khó, ngựa của {0} lùi lại', who), f.seat);
       else if (f.why === 'quiz') feed(tr('Trả lời đúng, ngựa của {0} lên chuồng', who), f.seat);
       else if (f.why === 'da') feed(tr('Đá lăn đẩy lùi ngựa của {0}', who), f.seat);
@@ -297,6 +305,7 @@ function render() {
   document.body.dataset.view = g ? 'play' : 'lobby';
   if (entering) { scrollTo(0, 0); $('rules').open = false; B.intro?.(); }
   renderAsk(room.ask); renderQuiz(g);
+  if (g?.phase !== 'ham') ham.dong();
   show('home', false); show('room', true); renderPick(g?.offer); show('lobby', !g); show('play', !!g);
   $('roomCode').textContent = room.code;
   if (boardSeat !== me) { B.drawBoard($('board'), me); boardSeat = me; }
@@ -341,6 +350,7 @@ function renderLobby(isHost) {
   }));
   const quizOn = room.opts.cores === '1', own = quizOn && room.opts.quiz === '1' && room.opts.topic === 'rieng';
   document.querySelectorAll('.quizOpt').forEach(e => { e.hidden = !quizOn || (e.classList.contains('topicOpt') && room.opts.quiz !== '1'); });
+  document.querySelector('.hamOpt').hidden = !quizOn;
   show('ownBox', own && isHost); show('ownNote', own);
   $('ownNote').textContent = room.own ? tr('Bộ của mình đang có {0} câu', +room.own) : tr('Chưa có câu nào, tạm dùng câu hỏi trộn');
   document.querySelectorAll('[data-opt]').forEach(b => {
@@ -441,6 +451,14 @@ addEventListener('keydown', e => {
   const i = '1234'.includes(e.key) ? +e.key - 1 : LETTERS.toLowerCase().indexOf(e.key.toLowerCase()), b = e.key.length === 1 && $('quizList').children[i];
   if (b && !b.disabled) { e.preventDefault(); b.click(); }
 });
+// Hầm thi vừa xong: xem bảng kết quả rồi đóng hầm, quay lại bàn cờ.
+async function hamDone(r) {
+  const name = s => (s === me ? tr('Bạn') : nameOf(s)), item = k => ITEMS[k].name;
+  feed(tr(r.thang ? 'Cả bàn qua tầng {0} của Hầm thi' : 'Cả bàn thua ở tầng {0} của Hầm thi', +r.tang));
+  for (const [s, list] of Object.entries(r.won)) feed(tr('{0} được thưởng {1}', nameOf(+s), list.map(item).join(', ')), +s);
+  if (ham.ketQua(r, name, item)) await sleep(TIME.ham - 200);
+  ham.dong();
+}
 // Bộ câu hỏi riêng: giữ lại trên máy này để lần sau khỏi dán lại.
 $('ownText').value = store(localStorage, 'own') ?? '';
 $('ownSave').onclick = () => { store(localStorage, 'own', $('ownText').value); send({ t: 'questions', text: $('ownText').value }); };
@@ -462,6 +480,7 @@ function renderPlay(g, isHost) {
   $('turnText').textContent = g.phase === 'pick' ? tr('Đang chọn lõi') : mine ? tr('Tới lượt bạn') : tr('Lượt của {0}', who);
   $('hint').textContent = g.phase === 'pick' ? tr('Lần chọn lõi thứ {0}', +g.offer.no)
     : g.phase === 'quiz' ? tr('Đang có câu hỏi')
+    : g.phase === 'ham' ? tr('Cửa hầm đang mở, cả bàn cùng xuống')
     : g.phase === 'pass' ? tr('Đổ được {0}, không có nước đi', got)
     : g.phase === 'strike' ? tr(mine ? 'Vừa áp sát địch. Hạ luôn không?' : 'Đang tính ám sát')
     : mine ? (canRoll ? (g.extra ? tr('Bấm xúc xắc để đổ thêm 1 viên') : g.pl[me].bonus ? tr('Bấm xúc xắc để đổ, còn thêm {0} lần', g.pl[me].bonus) : tr('Bấm xúc xắc để đổ'))
@@ -527,7 +546,7 @@ function renderRoad(g) {
   show('road', !!r && !g.over);
   if (!r) return;
   const x = r.ev ? EVENTS[r.ev.k] : WAIT, left = r.ev ? r.ev.left : r.next, pick = Math.max(1, g.nextPick - g.round);
-  const what = r.ev ? tr(r.ev.k === 'da' ? 'Đá lăn sau {0} vòng' : 'Còn {0} vòng', +left) : tr('Biến cố sau {0} vòng', +left), core = tr('Lõi mới sau {0} vòng', +pick);
+  const what = r.ev ? tr(r.ev.k === 'da' ? 'Đá lăn sau {0} vòng' : 'Còn {0} vòng', +left) : tr('Biến cố sau {0} vòng', +left), core = [tr('Lõi mới sau {0} vòng', +pick), g.ham && tr('Hầm thi sau {0} vòng', +g.ham.next)].filter(Boolean).join(' · ');
   box.style.setProperty('--e', x.color);
   box.dataset.left = left;
   box.innerHTML = `${sign(x)}<b>${r.ev ? x.name : what}</b><em>${r.ev ? `${what} · ${core}` : core}</em>`;
@@ -915,7 +934,7 @@ function showHome() {
   $('homeText').textContent = invited ? tr('Bạn được mời vào phòng {0}. Nhập tên rồi vào chơi thôi.', invited)
     : tr('Tạo phòng, gửi link cho bạn bè, rồi đua ngựa về chuồng. Chơi 2 đến 4 người, thiếu người thì thêm máy.');
   $('go').textContent = invited ? tr('Vào phòng {0}', invited) : tr('Tạo phòng mới');
-  renderPick(null); renderAsk(null); renderQuiz(null); setWeather(''); saddleUp(null);
+  renderPick(null); renderAsk(null); renderQuiz(null); ham.dong(); setWeather(''); saddleUp(null);
   B.drawBoard($('board'), 0); boardSeat = null;
   B.placeHorses([[20, 59, -1, 3], [-1, 9, 57, -1], [-1, -1, 23, 60], [58, -1, 11, 36]]);
 }

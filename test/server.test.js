@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 
 let proc, base;
 before(async () => {
-  proc = spawn(process.execPath, ['server.js'], { env: { ...process.env, PORT: '0', PACE: '0', MSG_BURST: '100000', ASK_MS: '400' } });
+  proc = spawn(process.execPath, ['server.js'], { env: { ...process.env, PORT: '0', PACE: '0', MSG_BURST: '100000', ASK_MS: '400', HAM_TOC: '200' } });
   base = await new Promise(r => proc.stdout.on('data', d => { const m = /localhost:(\d+)/.exec(d); if (m) r(m[1]); }));
 });
 after(() => proc.kill());
@@ -230,6 +230,22 @@ test('câu hỏi: bộ riêng của chủ phòng, chọn chủ đề, đáp án 
   assert.ok(asks.every(x => ['Một?', 'Hai?'].includes(x.vi.q) && !('ok' in x))); assert.ok(done.every(r => r.q.vi.a[r.q.ok] === 'ĐÚNG'));
   assert.equal((await fetch(`http://localhost:${base}/questions.js`)).status, 404);
   assert.equal((await fetch(`http://localhost:${base}/..%2fquestions.js`)).status, 404);
+  for (const c of [a, b]) c.ws.close();
+});
+
+test('Hầm thi: cả bàn xuống, không lộ đáp án, rớt mạng vào lại giữa hầm, xong thì ván cờ chạy tiếp', async () => {
+  const { code, all: [a, b] } = await room(2);
+  await a.ask({ t: 'opts', quiz: '0', count: '4' }, m => isState(m) && m.room.opts.quiz === '0');
+  for (const c of [a, b]) c.used = new Set();
+  const isHam = k => m => m.t === 'ham' && m.k === k, shown = b.until(isHam('vao'), 30000), fight = a.until(isHam('s'), 30000), done = a.until(m => m.ev?.ham, 40000);
+  autoplay(a); autoplay(b); a.send({ t: 'start' });
+  const vao = await shown; assert.equal(vao.you, b.state.you + 1); assert.equal(vao.nguoi.length, 2); await fight;
+  a.send({ t: 'ham', k: 'di', x: 1e9, y: 'x', p: 0 }); a.send({ t: 'ham', k: 'chon', id: 1, s: '<b>' }); a.send({ t: 'ham', k: 'khong-co' }); // tin lạ không làm sập trận
+  const { ev } = await done; assert.ok([true, false].includes(ev.ham.thang)); assert.equal(ev.ham.people.length, 2); assert.equal(ev.ham.tang, 1);
+  assert.ok(a.log.filter(isHam('bang')).every(m => m.de.every(d => !('dung' in d) && d.en.chon.length === d.chon.length)));
+  assert.notEqual(a.state.room.game.phase, 'ham');
+  const again = b.until(isHam('vao'), 30000).catch(() => null); if (!a.state.room.game.over) await Promise.race([again, a.until(m => isState(m) && m.room.game?.over, 30000)]);
+  if (a.state.room.game.phase === 'ham') { const c = new Client(); b.ws.close(); const back = c.open.then(() => c.until(isHam('vao'), 3000)).catch(() => null); await c.ask({ t: 'join', code, name: 'B', token: b.token }, isJoined); const m = await back; if (m) assert.equal(m.nguoi.length, 2); c.ws.close(); }
   for (const c of [a, b]) c.ws.close();
 });
 

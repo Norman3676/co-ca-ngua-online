@@ -269,6 +269,26 @@ export const EN = {
   'lên bậc {0}': 'climb to step {0}', 'nhót {0} ô': n => `hop ${s(n, 'space')}`, 'đi {0} ô': n => `move ${s(n, 'space')}`,
   'Ngựa {0}: {1}': 'Horse {0}: {1}', 'Ngựa {0}: {1}, đá ngựa đối phương': 'Horse {0}: {1}, kicking an opponent',
 
+  // ---------- Hầm thi ----------
+  'Hầm thi': 'Exam Dungeon', 'Có Hầm thi': 'With Exam Dungeon', 'Không Hầm thi': 'No Exam Dungeon', 'Hầm thi:': 'Exam Dungeon:', 'Căn phòng dưới hầm': 'The dungeon room',
+  'vòng 13 cửa hầm mở, sau đó cứ 20 vòng một lần, mỗi lần sâu thêm một tầng. Cả bàn cùng xuống né đạn và trả lời câu hỏi để ra đòn, máy cũng đánh cùng. Tầng lẻ gặp quái, tầng chẵn gặp Giám thị Xe. Gục thì chờ bạn tới đứng cạnh giải câu cứu. Đồ chọn dưới hầm giữ lại cho tầng sau. Thắng thì ai có công được vật phẩm, người giỏi nhất được thêm một; thua thì ngựa dẫn đầu của từng người lùi 6 ô.': 'the door opens in round 13, then every 20 rounds, one floor deeper each time. The whole table goes down together to dodge bullets and answer questions to attack; bots fight alongside you. Odd floors have creatures, even floors have Warden Rook. If you are knocked out, wait for a friend to stand next to you and solve a rescue question. Gear you pick down there stays with you for the next floors. Win: everyone who contributed gets items, and the best player gets one more. Lose: each player\'s leading horse falls back 6 spaces.',
+  'Hầm thi, tầng {0}': 'Exam Dungeon, floor {0}', 'Hầm thi sau {0} vòng': n => `Dungeon in ${s(n, 'round')}`, 'Cửa hầm đang mở, cả bàn cùng xuống': 'The dungeon is open, everyone goes down', 'Cửa hầm đang đóng': 'The dungeon is closed',
+  'Cả bàn cùng xuống hầm. Bấm đáp án đúng để hạ con quái cùng màu, và né đạn của chúng.': 'The whole table goes down together. Pick the right answer to hit the creature of the same color, and dodge their bullets.',
+  'Giám thị Xe canh tầng này. Trả lời đúng để ra đòn, thay nhau trả lời thì đòn mạnh hơn. Thấy vạch đỏ thì né ra.': 'Warden Rook guards this floor. Correct answers attack, and taking turns hits harder. Get out of the red lanes.',
+  'Một ngón kéo trong phòng để chạy, ngón kia chạm đáp án.': 'Drag one finger in the room to run, tap answers with the other.', 'Phím WASD hoặc mũi tên để chạy, chuột bấm đáp án.': 'Run with WASD or the arrow keys, click the answers.',
+  'Thắng: ai có công được 1 vật phẩm, giỏi nhất được 2. Thua: ngựa dẫn đầu của từng người lùi 6 ô.': 'Win: 1 item for everyone who contributed, 2 for the best. Lose: each leading horse falls back 6 spaces.',
+  'Thắng: ai có công được 2 vật phẩm, giỏi nhất được 3. Thua: ngựa dẫn đầu của từng người lùi 6 ô.': 'Win: 2 items for everyone who contributed, 3 for the best. Lose: each leading horse falls back 6 spaces.',
+  'Vào hầm sau {0} giây': n => `Going down in ${s(n, 'second')}`, 'Máu {0} trên {1}': '{0} of {1} hearts',
+  'Qua tầng {0}!': 'Floor {0} cleared!', 'Thua ở tầng {0}': 'Defeated on floor {0}', 'Giám thị Xe đã đổ.': 'Warden Rook has fallen.', 'Quái đã sạch bóng.': 'All creatures are gone.',
+  'Giám thị Xe leo lên bàn cờ, đẩy lùi ngựa dẫn đầu của từng người.': 'Warden Rook climbs onto the board and pushes back everyone\'s leading horse.',
+  'Đúng': 'Right', 'Sai': 'Wrong', 'Cứu': 'Rescues', 'Phần thưởng': 'Reward', 'lùi 6 ô': '6 spaces back',
+  'Cả bàn qua tầng {0} của Hầm thi': 'The table cleared floor {0} of the Exam Dungeon', 'Cả bàn thua ở tầng {0} của Hầm thi': 'The table lost on floor {0} of the Exam Dungeon', 'Giám thị Xe đẩy lùi ngựa của {0}': 'Warden Rook pushed back {0}\'s horse',
+  'Giám thị Xe': 'Warden Rook', 'Mỗi người chọn một món': 'Pick one item each', 'Chờ bạn mình chọn': 'Waiting for the others', 'Bấm đáp án đúng để hạ con cùng màu': 'Right answers hit the creature of the same color', 'Chờ bạn tới đứng cạnh và giải câu cứu': 'Wait for a friend to come and solve the rescue question',
+  'Câu hỏi sẽ hiện ở đây': 'Questions will appear here', 'Nhanh quá!': 'So fast!', 'Đúng rồi!': 'Correct!', '{0} đúng!': '{0} got it!', 'ĐÒN ĐÔI!': 'DOUBLE HIT!', 'Sai rồi!': 'Wrong!', '{0} sai!': '{0} missed!', 'Còn nữa!': 'Once more!', 'Đỡ!': 'Blocked!', 'Bạn gục rồi!': 'You are down!', '{0} gục rồi!': '{0} is down!', 'Đứng dậy nào!': 'Back on your feet!', 'Cứu đồng đội': 'Rescue',
+  'Bút đỏ': 'Red Pen', 'Đòn đau hơn 40%': 'Hits 40% harder', 'Hai ngòi': 'Double Nib', 'Đánh hai phát, phát sau nhẹ hơn': 'Strikes twice, the second one lighter', 'Đồng hồ cát': 'Hourglass', 'Địch giận chậm hơn, cả đội cùng hưởng': 'Enemies anger more slowly, for the whole team',
+  'Giày vải': 'Sneakers', 'Chạy nhanh hơn': 'Run faster', 'Hộp sữa': 'Milk Carton', 'Thêm 1 tim, hồi đầy máu': 'One more heart, full health', 'Cục tẩy': 'Eraser', 'Mỗi câu bỏ bớt 1 đáp án sai, cả đội cùng hưởng': 'Removes 1 wrong answer per question, for the whole team',
+  'Tia chớp': 'Lightning', 'Giải trong 4 giây thì đau gấp đôi': 'Answers within 4 seconds hit twice as hard', 'Cặp sách': 'School Bag', 'Đỡ 1 phát, có lại sau mỗi câu đúng': 'Blocks 1 hit, recharged by each right answer',
+
   // ---------- Câu hỏi đố vui ----------
   'Câu hỏi đố vui': 'Quiz questions', 'Có câu hỏi đố vui': 'With quiz questions', 'Không câu hỏi': 'No quiz', 'Chủ đề câu hỏi': 'Quiz topic',
   'Trộn tất cả': 'Mix of all', 'Kiến thức chung': 'General knowledge', 'Tính nhanh': 'Quick math', 'Tiếng Anh': 'English', 'Bộ của mình': 'My own set',

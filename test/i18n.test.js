@@ -5,6 +5,7 @@ import { EN, EN_PATTERNS } from '../public/en.js';
 import { CORES, TIERS } from '../public/cores.js';
 import { SEASONS } from '../public/seasons.js';
 import { ITEMS, EVENTS } from '../public/items.js';
+import { DO } from '../public/hamthi/chung.js';
 import { tr } from '../public/i18n.js';
 
 const read = f => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
@@ -15,7 +16,7 @@ const strings = src => [...src.replace(/(^|\s)\/\/.*$/gm, '').matchAll(/'((?:[^'
 
 test('tiếng Anh: đủ tên và mô tả của mọi lõi, mùa, vật phẩm, biến cố', () => {
   const all = [...[CORES, ITEMS, EVENTS].flatMap(Object.values).flatMap(c => [c.name, c.desc]), ...Object.values(SEASONS).flatMap(x => [x.name, x.nick, x.tip, x.rule]), ...TIERS.map(n => 'lõi|' + n)];
-  assert.deepEqual(missing(all), []);
+  assert.deepEqual(missing([...all, ...Object.values(DO).flatMap(x => [x.ten, x.ta]), 'Cứu đồng đội']), []);
 });
 
 test('tiếng Anh: đủ chữ trong index.html', () => {
@@ -27,7 +28,7 @@ test('tiếng Anh: đủ chữ trong index.html', () => {
 
 test('tiếng Anh: đủ câu trong mã, không có câu nào ghép ngoài tr()', () => {
   const skip = ['Tiếng Việt', 'Ngựa 123', 'Không mở được bàn 3D:', 'Đàm thoại:', 'lõi|'];
-  for (const f of ['app.js', 'voice.js', 'board.js', 'board3d.js', 'road3d.js']) {
+  for (const f of ['app.js', 'voice.js', 'board.js', 'board3d.js', 'road3d.js', 'hamthi/choi.js']) {
     const src = read('public/' + f);
     assert.deepEqual(missing(strings(src)).filter(s => !skip.includes(s)), [], f);
     const joined = src.replace(/(^|\s)\/\/.*$/gm, '').replace(/'(?:[^'\\\n]|\\.)*'/g, "''").match(/`[^`]*`/g) ?? [];

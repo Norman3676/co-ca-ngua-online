@@ -12,6 +12,9 @@ import { WebSocketServer } from 'ws';
 import * as G from './game.js';
 import { T, times, fxTime } from './public/timing.js';
 import { TOPICS, parseOwn } from './questions.js';
+import { Tran } from './hamthi/tran.js';
+import { ngan } from './hamthi/cauhoi.js';
+import { W as HAM_W, H as HAM_H } from './public/hamthi/chung.js';
 
 const PORT = Number(process.env.PORT ?? 3000);
 const PACE = Number(process.env.PACE ?? 1); // <1 để phần tự động chạy nhanh khi kiểm thử
@@ -28,6 +31,7 @@ const ICE = (() => {
 })();
 const MAX_VOICE = 6; // mỗi người nối thẳng với mọi người còn lại, đông quá thì nặng mạng
 const RTC_BURST = 150; // tin kết nối đàm thoại có hạn mức riêng, để không làm nghẽn nước đi
+const HAM_BURST = 80; // vị trí dưới Hầm thi gửi tới 20 lần mỗi giây
 let voiceNo = 0;
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 
@@ -40,6 +44,9 @@ const LOBBY_KEEP_MS = 180_000; // giữ ghế ở phòng chờ khi khách tạm 
 const ROOM_KEEP_MS = 30 * 60_000; // giữ phòng khi không còn ai
 const ASK_MS = Number(process.env.ASK_MS ?? 15_000); // chờ mọi người trả lời có vào đàm thoại không, rồi mới vào ván
 const MAX_ROOMS = 500;
+const HAM_DOC = 7;            // giây để đọc luật trước khi vào hầm
+const HAM_TOC = Number(process.env.HAM_TOC ?? 1); // >1 để trận dưới hầm chạy nhanh khi kiểm thử
+const HAM_MON = { kt: ['kt'], tinh: ['toan', 'iq'], anh: ['anh'] }; // chủ đề câu hỏi của phòng dùng luôn cho hầm
 const quizMs = g => (g.quiz.ask.stage === 'level' ? LEVEL_MS : g.quiz.ask.q.sec * 1000); // tính nhẩm được nhiều giờ hơn câu kiến thức
 const SEAT_ORDER = [0, 2, 1, 3];
 const BOT_NAMES = ['Máy Xích Thố', 'Máy Bạch Mã', 'Máy Ô Truy', 'Máy Đích Lư'];
@@ -85,10 +92,11 @@ class Room {
     this.code = code;
     this.own = []; // bộ câu hỏi chủ phòng dán vào
     this.used = []; // câu đã hỏi trong phòng này: chơi lại ván nữa cũng không gặp lại ngay
+    this.ham = null; // trận Hầm thi đang chạy
     this.seats = [null, null, null, null]; // {token, name, bot, ws, wins, goneTimer}
     this.watchers = new Set();
     this.host = null; // token của chủ phòng
-    this.opts = { exit: '16', count: '4', cores: '1', speed: '1', seasons: '1', quiz: '1', topic: 'all' }; // seasons luôn bật: trận nào cũng có bốn mùa luân phiên
+    this.opts = { exit: '16', count: '4', cores: '1', speed: '1', seasons: '1', quiz: '1', topic: 'all', ham: '1' }; // seasons luôn bật: trận nào cũng có bốn mùa luân phiên
     this.game = null;
     this.chat = [];
     this.timer = null;
@@ -147,6 +155,7 @@ class Room {
     clearTimeout(this.timer);
     this.deadline = 0;
     if (!this.playing() || !this.sockets().length) return; // không ai xem thì tạm dừng
+    if (this.game.phase === 'ham') return; // trận dưới hầm tự chạy theo nhịp riêng (tickHam)
     const g = this.game, p = this.seats[g.turn];
     let wait;
     if (g.phase === 'pick') {
@@ -203,6 +212,39 @@ class Room {
     this.arm(busy);
     this.push(ev);
     g.fx = [];
+    if (g.phase !== 'ham') this.ham = null; else if (!this.ham) this.openHam(busy);
+  }
+
+  // ---------- Hầm thi: cả bàn xuống đánh một trận ngắn, máy chủ chạy 25 nhịp mỗi giây ----------
+  openHam(busy) {
+    const { seats, loai, tang } = this.game.ham.on, topic = this.opts.quiz === '1' ? this.opts.topic : 'all', rieng = topic === 'rieng' ? ngan(this.own, 60, 22) : null;
+    const nguoi = seats.map(s => ({ id: s + 1, ten: this.seats[s].name, may: this.seats[s].bot, mat: !this.seats[s].bot && !this.seats[s].ws, do: this.game.ham.do[s] }));
+    this.ham = { tran: new Tran(nguoi, { loai, tang, mon: HAM_MON[topic], rieng }), wait: busy / 1000 + HAM_DOC, shown: false, bang: -1, end: null };
+  }
+  tellHam(m) { const s = JSON.stringify({ t: 'ham', ...m }); for (const ws of this.sockets()) if (ws.readyState === 1) ws.send(s); }
+  showHam(ws) {
+    const { tran, wait } = this.ham, me = tran.nguoi.find(p => p.id === ws.seat + 1);
+    send(ws, { t: 'ham', k: 'vao', you: me ? me.id : 0, doc: Math.max(0, wait), loai: this.game.ham.on.loai, tang: tran.tang, phong: tran.phong, nguoi: tran.nguoi.map(p => ({ id: p.id, ten: p.ten, do: p.do })), x: me?.x, y: me?.y });
+    send(ws, { t: 'ham', k: 'bang', de: tran.bang() });
+  }
+  tickHam(dt) {
+    const h = this.ham, t = h.tran;
+    if (!this.sockets().length) return;
+    if (h.wait > 0) {
+      h.wait -= dt;
+      if (!h.shown && h.wait <= HAM_DOC) { h.shown = true; for (const ws of this.sockets()) this.showHam(ws); }
+      return;
+    }
+    if (h.end !== null) { if ((h.end -= dt) <= 0) this.closeHam(); return; }
+    for (let left = dt; left > 0 && !t.het; left -= .025) t.buoc(Math.min(.025, left));
+    if (h.bang !== t.soBang) { h.bang = t.soBang; this.tellHam({ k: 'bang', de: t.bang() }); }
+    this.tellHam(t.chup());
+    if (t.het) { h.end = t.het.thang && t.boss ? 2 : 1.2; this.tellHam({ k: 'het' }); } // để kịp thấy Xe đổ
+  }
+  closeHam() {
+    const { het } = this.ham.tran;
+    this.ham = null;
+    this.commit({ type: 'ham', ham: G.closeHam(this.game, { thang: het.thang, people: het.nguoi.map(({ id, ...p }) => ({ seat: id - 1, ...p })) }) }, T.ham);
   }
 
   // Hành động tự động: máy chơi, hết giờ, hoặc chỉ có một nước đi.
@@ -246,7 +288,7 @@ class Room {
     // Người đi đầu luân phiên qua từng ván.
     const first = active.find(s => s > this.lastFirst) ?? active[0];
     this.lastFirst = first;
-    this.game = G.newGame(active, { ...this.opts, road: this.opts.cores, quiz: this.opts.cores === '1' ? this.opts.quiz : '0', own: this.own, used: this.used }, first); // chơi cổ điển thì không có vật phẩm, biến cố và câu hỏi
+    this.game = G.newGame(active, { ...this.opts, road: this.opts.cores, quiz: this.opts.cores === '1' ? this.opts.quiz : '0', ham: this.opts.cores === '1' ? this.opts.ham : '0', own: this.own, used: this.used }, first); // chơi cổ điển thì không có vật phẩm, biến cố và câu hỏi
     this.commit({ type: 'start' }, 300 + T.d4 + T.season); // tung xúc xắc tứ diện rồi mùa mới tới
   }
 
@@ -270,7 +312,7 @@ class Room {
   }
 
   toLobby() {
-    this.game = null;
+    this.game = null; this.ham = null;
     for (let s = 0; s < 4; s++) if (this.seats[s] && !this.seats[s].bot && !this.seats[s].ws) this.seats[s] = null;
     this.arm();
     this.push();
@@ -313,6 +355,7 @@ class Room {
     }
     send(ws, { t: 'joined', code: this.code, token: this.seats[seat]?.token ?? null, chat: this.chat, lan: ws.lan, reopened });
     this.tellVoice();
+    if (this.ham) { const p = this.ham.tran.nguoi.find(p => p.id === seat + 1); if (p) p.mat = false; if (this.ham.shown) this.showHam(ws); }
     // Chỉ hẹn giờ lại khi cần: lượt của chính người này, hoặc ván đang tạm dừng.
     if (this.playing() && (this.game.turn === seat || this.sockets().length === 1)) this.arm();
     this.push();
@@ -330,6 +373,8 @@ class Room {
       const p = this.seats[seat];
       if (this.playing()) {
         if (left) p.bot = true; // máy chơi tiếp thay
+        const diver = this.ham?.tran.nguoi.find(x => x.id === seat + 1); // rớt mạng giữa hầm: người khác đánh chấp, bỏ phòng thì máy đánh thay
+        if (diver) { if (left) diver.may = true; else diver.mat = true; }
         if (this.game.phase === 'pick') {
           const picks = this.sockets().length ? this.settlePicks() : null;
           if (picks) return this.commit({ type: 'cores', picks }, T.win + T.reveal + 150);
@@ -416,6 +461,7 @@ const actions = {
     if (['1', '2'].includes(m.speed)) room.opts.speed = m.speed;
     if (['0', '1'].includes(m.quiz)) room.opts.quiz = m.quiz;
     if (TOPICS.includes(m.topic)) room.opts.topic = m.topic;
+    if (['0', '1'].includes(m.ham)) room.opts.ham = m.ham;
     room.push();
   },
   questions(room, ws, m) { // chủ phòng dán bộ câu hỏi của mình
@@ -485,6 +531,14 @@ const actions = {
     if (m.id === 'than' || m.id === 'random') room.afterStep('roll', seat, m.id);
     else room.afterUse(seat, m.id, m.seat);
   },
+  ham(room, ws, m) { // điều khiển dưới hầm: chạy, chọn đáp án, báo mình dính đòn
+    const h = room.ham, t = h?.tran, p = ws.seat >= 0 && t?.nguoi.find(x => x.id === ws.seat + 1);
+    if (!p || p.may || h.wait > 0) return;
+    if (m.k === 'chon') t.chon(p.id, m.id, String(m.s));
+    else if (m.p !== t.phong) return; // tin gửi từ phòng trước, tới trễ
+    else if (m.k === 'trung') t.trung(p.id);
+    else if (m.k === 'di' && !p.guc && Number.isFinite(m.x) && Number.isFinite(m.y)) { p.x = Math.max(0, Math.min(HAM_W, m.x)); p.y = Math.max(0, Math.min(HAM_H, m.y)); p.h = m.h < 0 ? -1 : 1; p.c = m.c ? 1 : 0; }
+  },
   level(room, ws, m) {
     if (!room.playing() || ws.seat < 0) return;
     G.quizLevel(room.game, ws.seat, m.hard === true);
@@ -538,6 +592,7 @@ wss.on('connection', (ws, req) => {
   ws.seat = -1;
   ws.budget = MSG_BURST;
   ws.rtcBudget = RTC_BURST;
+  ws.hamBudget = HAM_BURST;
   ws.voice = 0; ws.mic = false; ws.muted = false;
   // Chủ phòng mở bằng localhost thì link đó vô dụng với bạn bè: gửi kèm địa chỉ trong mạng.
   ws.lan = /^(localhost|127\.0\.0\.1)(:|$)/.test(req.headers.host ?? '') ? lanUrls() : [];
@@ -545,11 +600,11 @@ wss.on('connection', (ws, req) => {
   ws.on('error', () => {});
   ws.on('close', () => ws.room?.drop(ws, false));
   ws.on('message', raw => {
-    const purse = raw.subarray(0, 10).toString() === '{"t":"rtc"' ? 'rtcBudget' : 'budget';
+    const purse = { '{"t":"rtc"': 'rtcBudget', '{"t":"ham"': 'hamBudget' }[raw.subarray(0, 10).toString()] ?? 'budget';
     if (--ws[purse] < 0) return; // chống spam, được nạp lại mỗi giây
     let m;
     try { m = JSON.parse(raw); } catch { return; }
-    if (!m || typeof m !== 'object' || (purse === 'rtcBudget') !== (m.t === 'rtc')) return;
+    if (!m || typeof m !== 'object' || (purse === 'rtcBudget') !== (m.t === 'rtc') || (purse === 'hamBudget') !== (m.t === 'ham')) return;
     try {
       if (m.t === 'create' || m.t === 'join') {
         if (ws.room) return;
@@ -567,7 +622,13 @@ wss.on('connection', (ws, req) => {
   });
 });
 
-setInterval(() => { for (const ws of wss.clients) { ws.budget = Math.min(MSG_BURST, ws.budget + 6); ws.rtcBudget = Math.min(RTC_BURST, ws.rtcBudget + 15); } }, 1000).unref();
+setInterval(() => { for (const ws of wss.clients) { ws.budget = Math.min(MSG_BURST, ws.budget + 6); ws.rtcBudget = Math.min(RTC_BURST, ws.rtcBudget + 15); ws.hamBudget = Math.min(HAM_BURST, ws.hamBudget + 45); } }, 1000).unref();
+let before = performance.now();
+setInterval(() => {
+  const now = performance.now(), dt = Math.min(.1, (now - before) / 1000) * HAM_TOC;
+  before = now;
+  for (const r of rooms.values()) if (r.ham) try { r.tickHam(dt); } catch (e) { console.error(`Phòng ${r.code}, Hầm thi:`, e); }
+}, 40).unref();
 setInterval(() => {
   for (const ws of wss.clients) {
     if (!ws.alive) { ws.terminate(); continue; }

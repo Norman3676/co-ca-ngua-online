@@ -37,6 +37,10 @@ const DROPS = ['dao', 'khien', 'ngoc', 'canh', 'xu', 'co', 'co', 'gio', 'gio', '
 // gate: mỗi người cách mấy vòng mới được hỏi mở cửa chuồng một lần; back: trả lời sai câu khó thì lùi mấy ô.
 export const QUIZ = { first: 5, every: 5, signs: [2, 3], gate: 3, back: 3 };
 const PRIZES = ['dao', 'khien', 'ngoc', 'canh', 'xu']; // chỉ thưởng món để dành được
+// ---------- Hầm thi ----------
+// first, every: vòng cửa hầm mở lần đầu, rồi cách mấy vòng một lần. Tầng lẻ gặp quái, tầng chẵn gặp Giám thị Xe.
+// win, boss: thắng quái, thắng Xe thì mỗi người có công được mấy vật phẩm; top: người giỏi nhất thêm mấy món; back: thua thì ngựa dẫn đầu lùi mấy ô.
+export const HAM = { first: 13, every: 20, win: 1, boss: 2, top: 1, back: 6 };
 const GATES = [0, 14, 28, 42]; // cổng xuất quân của cả bốn chuồng, tính theo đường đi của mình
 
 export const absCell = (seat, pos) => (pos + seat * 14) % TRACK;
@@ -65,6 +69,7 @@ export function newGame(activeSeats, opts, firstSeat = activeSeats[0], rand = n 
     heat: per(() => Array(count).fill(0)),    // số lượt đã phơi nắng
     sleep: per(() => Array(count).fill(0)),   // số lượt còn ngủ
     road: null, // {items: [{id, cell, k}], ev: biến cố đang diễn ra, next: vòng có biến cố kế tiếp, at: ngựa vừa tới ô mới, chờ xét}
+    ham: null, // {on: {seats, loai, tang} khi cả bàn đang ở dưới hầm, next: vòng mở cửa kế tiếp, do: đồ từng ghế đã nhặt dưới hầm}
     quiz: null, // {ask: câu đang hỏi, queue: các câu chờ hỏi, next: vòng đố cả bàn kế tiếp}
     slip: null, // các số ban đầu của lần đổ bị trượt
     useCores: opts.cores === '1', picks: 0, offer: null,
@@ -72,6 +77,7 @@ export function newGame(activeSeats, opts, firstSeat = activeSeats[0], rand = n 
     fx: [], // diễn biến của hành động vừa rồi, để vẽ hoạt ảnh
   };
   if (opts.road === '1') g.road = { items: [], no: 0, ev: null, next: ROAD.first, last: null, at: [] };
+  if (opts.ham === '1') g.ham = { next: HAM.first, tang: 0, on: null, do: {} };
   if (opts.quiz === '1') g.quiz = { next: QUIZ.first, no: 0, queue: [], ask: null, used: opts.used ?? [], topic: opts.topic ?? 'all', own: opts.own ?? [] };
   if (opts.seasons === '1') g.season = settle(g, SEASONS[rand(4)], 1); // xúc xắc tứ diện đầu trận
   if (g.useCores) openPick(g);
@@ -428,6 +434,14 @@ function endTurn(g) {
   arrive(g);
   if (g.useCores && g.round >= pickRound(g.picks)) openPick(g);
   // Đố cả bàn: trùng với chọn lõi, chuyển mùa hay biến cố thì để sang vòng sau cho đỡ dồn.
+  const quiet = g.round > before && g.phase === 'roll' && g.season?.id === season && !g.fx.some(f => f.why === 'event');
+  if (g.ham && quiet && g.round >= g.ham.next) { // cả bàn xuống hầm; đố vui thì để vòng sau
+    while (g.ham.next <= g.round) g.ham.next += HAM.every;
+    g.ham.tang++;
+    g.ham.on = { seats: unfinished(g), tang: g.ham.tang, loai: g.ham.tang % 2 ? 'quai' : 'boss' };
+    g.phase = 'ham';
+    return;
+  }
   const z = g.quiz;
   if (z && g.round > before && g.round >= z.next && g.phase === 'roll' && g.season?.id === season && !g.fx.some(f => f.why === 'event')) {
     while (z.next <= g.round) z.next += QUIZ.every;
@@ -565,6 +579,27 @@ function startEvent(g, k = pickOne(g, Object.keys(EVENTS).filter(x => x !== g.ro
     }
     if (pairs.length) r.ev = { k, pairs, until: g.round + ROAD.life };
   }
+}
+
+// ---------- Hầm thi ----------
+// Trận dưới hầm do máy chủ chạy riêng (hamthi/tran.js); ở đây chỉ tính chuyện bàn cờ trước và sau đó.
+// people: [{seat, diem, dung, do}] theo từng ghế. Thắng thì ai trả lời đúng ít nhất một câu cũng có phần; thua thì Xe đẩy lùi ngựa dẫn đầu của từng người.
+export function closeHam(g, { thang, people }) {
+  if (g.phase !== 'ham') throw new Error('Cửa hầm đang đóng');
+  const { loai, tang, seats } = g.ham.on, won = {}, back = [], rank = [...people].filter(p => seats.includes(p.seat)).sort((a, b) => b.diem - a.diem), best = thang && rank[0]?.dung > 0 ? rank[0].seat : null;
+  for (const p of people) if (p.do) g.ham.do[p.seat] = p.do;
+  g.ham.on = null; g.phase = 'roll';
+  if (thang) for (const p of rank) {
+    if (!(p.dung > 0)) continue;
+    won[p.seat] = Array.from({ length: (loai === 'boss' ? HAM.boss : HAM.win) + (p.seat === best ? HAM.top : 0) }, () => pickOne(g, PRIZES));
+    for (const k of won[p.seat]) gift(g, p.seat, null, k);
+  } else for (const seat of seats) {
+    const list = real(g, seat), lead = list.reduce((a, p, h) => (onTrack(p) && !asleep(g, seat, h) && (a < 0 || p > list[a]) ? h : a), -1), to = lead < 0 ? null : emptyBack(g, seat, Math.max(0, list[lead] - HAM.back), 0);
+    if (to !== null && to < list[lead]) { put(g, seat, lead, to, 'xe'); back.push(seat); }
+  }
+  arrive(g);
+  quizTime(g);
+  return { thang, loai, tang, best, won, back, people: rank.map(({ seat, diem, dung, sai, cuu }) => ({ seat, diem, dung, sai, cuu })) };
 }
 
 // ---------- Câu hỏi đố vui ----------
@@ -824,6 +859,7 @@ export function viewFor(g, viewer) {
     ask: g.quiz?.ask && (({ no, kind, seats, stage, hard, q, answers }) => ({ // đáp án đúng không bao giờ nằm trong này
       no, kind, seats, stage, hard, topic: q?.topic, vi: q?.vi, en: q?.en, waiting: seats.filter(s => !answers[s]), mine: answers[viewer]?.i ?? null,
     }))(g.quiz.ask),
+    ham: g.ham && { on: g.ham.on, next: Math.max(1, g.ham.next - g.round) },
     nextQuiz: g.quiz ? Math.max(1, g.quiz.next - g.round) : null,
     offer: g.offer && {
       no: g.offer.no, tier: g.offer.tier, waiting: pending(g),
@@ -858,6 +894,7 @@ export function finishNow(g) {
   g.moves = [];
   g.offer = null;
   if (g.quiz) g.quiz.ask = null;
+  if (g.ham) g.ham.on = null;
 }
 
 // Số ngựa đối thủ đang rình trong tầm 6 ô phía sau.
@@ -903,6 +940,7 @@ export const botMove = g => best(g, g.moves);
 // Máy làm một hành động. useCore=false: chỉ đi hộ, không tiêu lõi của người chơi.
 export function autoStep(g, useCore = true) {
   const s = g.turn;
+  if (g.phase === 'ham') { closeHam(g, { thang: g.rand(100) < 75, people: g.ham.on.seats.map(seat => ({ seat, diem: g.rand(80), dung: 1 + g.rand(6) })) }); return 'ham'; } // chỉ dùng khi máy tự đấu thử, không qua máy chủ
   if (g.phase === 'quiz') { const a = g.quiz.ask; if (a.stage === 'level') quizLevel(g, a.seats[0], g.rand(2)); closeQuiz(g, a.seats); return 'quiz'; }
   if (g.phase === 'pass') return pass(g), 'pass';
   if (g.phase === 'strike') { // máy luôn hạ con đi xa nhất; đi hộ người thật thì không tiêu lõi của họ

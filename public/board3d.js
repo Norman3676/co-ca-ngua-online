@@ -961,7 +961,7 @@ export async function start(stage, { motion = () => 2, onLost } = {}) {
         burst(above(goal, .3), glow, 26, { speed: 1.8, up: 4, g: 3 }); press(f.seat, f.to);
         await tween(320, (k, t) => { h.lift = .9 * sin(t * PI); h.mesh.scale.setScalar(max(.001, springy(t))); });
         h.lift = 0; h.mesh.scale.setScalar(1);
-      } else if (f.why === 'da' || f.why === 'lui') { // đá lăn hất lùi lại
+      } else if (f.why === 'da' || f.why === 'lui' || f.why === 'xe') { // đá lăn hất lùi lại
         dust(h.root.position.clone(), true);
         await arc(h, goal, 520, 1.5, -1);
         dust(goal, true); press(f.seat, f.to); squash(h);

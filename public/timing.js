@@ -1,5 +1,5 @@
 // Thời lượng hoạt ảnh (ms). Máy chủ và trang web dùng chung, để máy không đi tiếp khi cảnh trước chưa xong.
-const NORMAL = { hop: 250, exit: 430, rear: 420, leap: 330, freeze: 110, knocked: 1000, sword: 420, fall: 660, fly: 1100, other: 640, roll: 1300, rest: 250, gap: 60, win: 950, reveal: 2300, domain: 2300, season: 3000, d4: 3100, slip: 950, rustle: 520, quiz: 3800, // quiz: xem đáp án và phần thưởng
+const NORMAL = { hop: 250, exit: 430, rear: 420, leap: 330, freeze: 110, knocked: 1000, sword: 420, fall: 660, fly: 1100, other: 640, roll: 1300, rest: 250, gap: 60, win: 950, reveal: 2300, domain: 2300, season: 3000, d4: 3100, slip: 950, rustle: 520, quiz: 3800, ham: 6000, // quiz: xem đáp án và phần thưởng; ham: xem kết quả Hầm thi
   road: { drop: 750, loot: 1100, more: 380, event: 2300, roll: 1900, gallop: 1000, gone: 520 } }; // vật phẩm và biến cố; more: thêm khi mở ra nhiều món
 // Tốc độ Nhanh chỉ rút phần lặp đi lặp lại; cảnh đá ngựa và dùng lõi giữ nguyên.
 const FAST = { ...NORMAL, hop: 150, exit: 280, roll: 620, rest: 90, gap: 20 };
