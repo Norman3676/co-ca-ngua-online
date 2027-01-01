@@ -2,7 +2,7 @@
 import { T, W, H, COLS, ROWS, DAY, TAU, NAC, LAN, DO, clamp } from './chung.js';
 import { tr as dich, lang } from '../i18n.js';
 const { PI, sin, cos, min, max, abs, floor, atan2, hypot, random } = Math, rnd = (a, b) => a + random() * (b - a);
-const MUC = '#2a1740', KHAN = { 1: '#e23b3b', 2: '#2f7de0', 3: '#1c9a53', 4: '#eda900' }; // khăn cùng màu với ghế trên bàn cờ
+const MUC = '#2a1740', KHAN = { 1: '#e2383f', 2: '#2470d8', 3: '#1c9a53', 4: '#eda900' }; // màu ngựa của từng ghế, giống hệt trên bàn cờ
 export const it = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let x, G, che; // khung vẽ và trận đang vẽ, đặt ở đầu mỗi lần vẽ
 export const dat = (khung, tran, c) => { x = khung; G = tran; che = c; };
@@ -32,20 +32,22 @@ export function veSan() {
   }
 }
 export function veBan(b) { bong(b.x + T / 2, b.y + T - 2, 38); for (const k of [8, T - 16]) h_(b.x + k, b.y + T - 22, 8, 20, 2, '#5f4a3a', 3); h_(b.x + 1, b.y + 4, T - 2, T - 22, 7, '#b9733c', 4); h_(b.x + 5, b.y + 8, T - 10, 12, 4, '#d08f55', 0); h_(b.x + 16, b.y + 14, 24, 16, 2, '#f7f1e1', 3); }
-export function veTro(p) { // p.toi: nhân vật của mình; khăn đỏ là người 1, khăn xanh là người 2
-  if (p.mat) return; const kh = KHAN[p.id];
-  const chay = hypot(p.vx, p.vy) > 25, n = sin(p.buoc * .09), y = p.y + (chay ? -abs(n) * 4 : sin(G.t * 3) * 1);
-  bong(p.x, p.y + 20, 20); if (p.toi) { x.globalAlpha = .9; x.beginPath(); x.ellipse(p.x, p.y + 19, 25, 11, 0, 0, TAU); net(null, 3.5, '#fff'); x.globalAlpha = 1; } if (p.mien > 0 && !p.guc && floor(p.mien * 12) % 2 && che === 'choi') return;
-  x.save(); x.translate(p.x, y); x.scale(p.huong, 1); if (p.guc) { x.translate(0, 8); x.rotate(-PI / 2); }
-  for (const k of [-6, 6]) { h_(k - 4, 10 + (chay ? n * k * .8 : 0), 8, 12, 3, '#24406e', 3); }
-  h_(-12, -6, 24, 21, 7, '#fff', 3.5); h_(-12, 8, 24, 8, 3, '#24406e', 3); // áo trắng, quần xanh
-  d_([[-8, -5], [8, -5], [1, 3], [6, 13], [0, 10], [-5, 13], [-1, 3]], kh, 3); // khăn quàng
-  if (p.coKhien) h_(-19, -4, 9, 18, 4, p.khien ? '#ffb02e' : '#8d8398', 3);
-  o_(0, -21, 21, 18, '#ffd9b3', 3.5); // đầu to
-  x.beginPath(); x.moveTo(-21, -21); x.quadraticCurveTo(-22, -43, 0, -42); x.quadraticCurveTo(22, -43, 21, -22); x.quadraticCurveTo(14, -30, 9, -28); x.quadraticCurveTo(4, -34, -2, -28); x.quadraticCurveTo(-9, -34, -13, -26); x.closePath(); net('#3a2233', 3.5);
-  if (p.guc) for (const k of [-4, 9]) { d_([[k - 3, -21], [k + 3, -15]], null, 2.6, false); d_([[k + 3, -21], [k - 3, -15]], null, 2.6, false); } else for (const k of [-4, 9]) { o_(k, -18, 3.4, 4.6, MUC, 0); o_(k + 1, -20, 1.2, 1.4, '#fff', 0); } x.globalAlpha = .5; o_(-10, -12, 3.6, 2.4, '#f2788a', 0); o_(15, -12, 3, 2.4, '#f2788a', 0); x.globalAlpha = 1;
-  x.beginPath(); x.arc(3, -12, 3, .2, PI - .2); net(null, 2.4);
-  x.save(); x.translate(17, 8); x.rotate(.55 + (chay ? n * .2 : 0)); h_(-3, -14, 7, 20, 2, '#ffc83d', 3); d_([[-3, -14], [.5, -23], [4, -14]], '#ffe6c2', 3); x.restore(); x.restore();
+// Quân cá ngựa của từng người: cùng dáng và cùng màu với quân trên bàn cờ. Nét gốc quay mặt sang trái, khung 42 x 46, đáy ở y = 45.
+const THAN = 'M12 38C12 31 17 29 17 24C13 25 10 28 7 26C4 24 5 21 7 18C9 14 11 11 14 8L14 2L20 6C29 7 34 16 32 27C32 32 30 35 30 38Z', BOM = 'M20 7C28 8 33 17 31 27C31 32 29 35 29 37L25 37C25 33 27 30 26 25C26 17 24 11 20 7Z', SANG = 'M10 18C12 14 13 12 16 10';
+const nets = {}, duong = d => (nets[d] ??= new Path2D(d));
+export function veTro(p) { // p.toi: ngựa của mình, có vòng trắng dưới chân
+  if (p.mat) return; const mau = KHAN[p.id];
+  const chay = hypot(p.vx, p.vy) > 25, n = sin(p.buoc * .075), cao = p.guc ? 0 : chay ? abs(n) * 11 : 0, tho = chay || p.guc ? 0 : sin(G.t * 3) * .02; // chạy thì nhảy cóc như trên bàn cờ
+  bong(p.x, p.y + 20, 21 - cao * .3); if (p.toi) { x.globalAlpha = .9; x.beginPath(); x.ellipse(p.x, p.y + 19, 27, 12, 0, 0, TAU); net(null, 3.5, '#fff'); x.globalAlpha = 1; } if (p.mien > 0 && !p.guc && floor(p.mien * 12) % 2 && che === 'choi') return;
+  x.save(); x.translate(p.x, p.y + 21 - cao); if (p.guc) { x.translate(p.huong * 22, -4); x.rotate(p.huong * -PI / 2); } else if (chay) x.rotate(p.huong * n * .1);
+  x.scale(-p.huong * 1.42, 1.42 * (1 + tho)); x.translate(-20, -45); // từ đây vẽ trong khung 42 x 46 của quân ngựa
+  if (p.coKhien) { h_(29, 17, 10, 17, 3.5, p.khien ? '#ffb02e' : '#8d8398', 2.2); h_(31, 25, 6, 5, 1.5, '#ffd98a', 1.4); } // cặp sách đeo sau lưng
+  x.lineJoin = x.lineCap = 'round'; x.strokeStyle = MUC; x.fillStyle = mau; x.fill(duong(THAN)); x.globalAlpha = .45; x.fillStyle = MUC; x.fill(duong(BOM)); x.globalAlpha = .75; x.lineWidth = 1.8; x.strokeStyle = '#fff'; x.stroke(duong(SANG)); x.globalAlpha = 1; x.lineWidth = 2.6; x.strokeStyle = MUC; x.stroke(duong(THAN));
+  h_(6.5, 37, 29, 8, 4, mau, 2.6); h_(9, 35.2, 24, 3.6, 1.8, '#ffc629', 1.6); // đế và vòng vàng
+  if (p.guc) { d_([[14, 13], [18, 17]], null, 2, false); d_([[18, 13], [14, 17]], null, 2, false); } else { o_(16, 15, 3.4, 3.8, '#fff', 1.4); o_(15.2, 15.4, 1.9, 2.3, MUC, 0); o_(14.6, 14.5, .7, .7, '#fff', 0); }
+  o_(8.4, 21.6, 1, 1, MUC, 0); x.globalAlpha = .5; o_(13.5, 21.5, 2.4, 1.5, '#fff', 0); x.globalAlpha = 1;
+  if (!p.guc) { x.save(); x.translate(7, 25); x.rotate(-.5 + (chay ? n * .12 : 0)); h_(-9, -1.9, 15, 3.8, 1, '#ffc83d', 1.5); d_([[-9, -1.9], [-14, 0], [-9, 1.9]], '#ffe6c2', 1.5); x.restore(); } // ngậm bút chì để ra đòn
+  x.restore();
 }
 const MAUB = ['#ffb02e', '#5cc4ff', '#8df09a']; // màu của từng bảng, creep mang câu đó có vòng cùng màu dưới chân
 export function veQuai(q) {
